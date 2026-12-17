@@ -1,0 +1,6 @@
+{
+  "name": "Greenleaf",
+  "description": "Modern botanical e-commerce shopping and inventory management app for Greenleaf Uzbekistan.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
