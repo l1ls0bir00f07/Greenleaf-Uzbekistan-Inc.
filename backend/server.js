@@ -26,6 +26,8 @@ const MAX_RATE_BUCKETS = 10_000;
 const UPSTREAM_TIMEOUT_MS = 5_000;
 const MAX_JSON_BODY_BYTES = 4_096;
 
+const KEEP_ALIVE_INTERVAL_MS = 14 * 60 * 1000;
+
 export function resolveConfig(overrides = {}) {
   const rawPort = overrides.port ?? process.env.PORT;
   const parsedPort = Number(rawPort);
@@ -37,6 +39,16 @@ export function resolveConfig(overrides = {}) {
   const telegramBotToken = String(overrides.telegramBotToken ?? process.env.TELEGRAM_BOT_TOKEN ?? '').trim();
   const telegramBotUsername = String(overrides.telegramBotUsername ?? process.env.TELEGRAM_BOT_USERNAME ?? '').trim().replace(/^@/, '');
   const telegramWebhookSecret = String(overrides.telegramWebhookSecret ?? process.env.TELEGRAM_WEBHOOK_SECRET ?? '').trim();
+
+  const rawKeepAliveUrl = String(
+    overrides.keepAliveUrl ?? process.env.KEEP_ALIVE_URL ?? process.env.RENDER_EXTERNAL_URL ?? ''
+  ).trim().replace(/\/+$/, '');
+  const keepAliveUrl = rawKeepAliveUrl.startsWith('https://') ? rawKeepAliveUrl : '';
+  const keepAliveEnabled = overrides.keepAliveEnabled !== undefined
+    ? Boolean(overrides.keepAliveEnabled)
+    : String(process.env.KEEP_ALIVE_ENABLED ?? 'true').trim().toLowerCase() !== 'false';
+  const rawIntervalMs = Number(overrides.keepAliveIntervalMs);
+  const keepAliveIntervalMs = Number.isFinite(rawIntervalMs) && rawIntervalMs >= 10 ? rawIntervalMs : KEEP_ALIVE_INTERVAL_MS;
 
   const rawOrigins = overrides.allowedOrigins ?? process.env.ALLOWED_ORIGINS ?? '';
   const allowedOrigins = new Set(
@@ -53,6 +65,9 @@ export function resolveConfig(overrides = {}) {
     telegramBotToken,
     telegramBotUsername,
     telegramWebhookSecret,
+    keepAliveUrl,
+    keepAliveEnabled,
+    keepAliveIntervalMs,
     allowedOrigins,
   };
 }
@@ -501,9 +516,53 @@ export function createServer(options = {}) {
   });
 }
 
+export function startKeepAlive(config, fetchImpl = fetch) {
+  if (!config?.keepAliveEnabled || !config?.keepAliveUrl || !config.keepAliveUrl.startsWith('https://')) {
+    return null;
+  }
+
+  let healthUrl;
+  try {
+    healthUrl = new URL('/health', config.keepAliveUrl).toString();
+  } catch {
+    return null;
+  }
+
+  const ping = () => {
+    Promise.resolve(
+      fetchImpl(healthUrl, {
+        method: 'GET',
+        signal: AbortSignal.timeout(10_000),
+      })
+    ).catch(() => {
+      // Transient ping failures must never crash the server
+    });
+  };
+
+  const timer = setInterval(ping, config.keepAliveIntervalMs || KEEP_ALIVE_INTERVAL_MS);
+  if (typeof timer.unref === 'function') {
+    timer.unref();
+  }
+
+  console.info(
+    JSON.stringify({
+      event: 'greenleaf_keep_alive_enabled',
+      intervalMs: config.keepAliveIntervalMs || KEEP_ALIVE_INTERVAL_MS,
+    })
+  );
+
+  return {
+    healthUrl,
+    stop() {
+      clearInterval(timer);
+    },
+  };
+}
+
 export function startServer(options = {}) {
   const config = resolveConfig(options);
   const server = createServer(options);
+  let keepAlive = null;
 
   server.listen(config.port, config.host, () => {
     console.info(
@@ -513,10 +572,12 @@ export function startServer(options = {}) {
         port: config.port,
       })
     );
+    keepAlive = startKeepAlive(config, options.fetchImpl || fetch);
   });
 
   const shutdown = (signal) => {
     console.info(JSON.stringify({ event: 'greenleaf_backend_stopping', signal }));
+    keepAlive?.stop();
     server.close(() => {
       process.exit(0);
     });
