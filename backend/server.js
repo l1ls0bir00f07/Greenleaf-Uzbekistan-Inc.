@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { createVerify } from 'node:crypto';
 import { URL, pathToFileURL } from 'node:url';
 import { ACCOUNT_DELETION_HTML, PRIVACY_POLICY_HTML, TERMS_HTML } from './playPages.js';
 import { createTelegramVerifyService } from './telegramVerify.js';
@@ -100,6 +101,58 @@ export function sanitizeGeocodeQuery(raw) {
   return raw.replace(/[\u0000-\u001F\u007F<>`$]/g, '').trim().slice(0, 120);
 }
 
+const FIREBASE_CERTS_URL =
+  'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
+const DEFAULT_CERT_CACHE_TTL_MS = 60 * 60 * 1000;
+const MIN_CERT_CACHE_TTL_MS = 60 * 1000;
+const MAX_CERT_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const firebaseCertCacheByFetch = new WeakMap();
+
+function decodeBase64UrlJson(segment) {
+  if (typeof segment !== 'string' || !/^[A-Za-z0-9_-]+$/.test(segment)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(segment, 'base64url').toString('utf8'));
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function parseMaxAgeMs(cacheControlHeader) {
+  if (typeof cacheControlHeader !== 'string') return DEFAULT_CERT_CACHE_TTL_MS;
+  const match = cacheControlHeader.match(/max-age=(\d+)/i);
+  if (!match) return DEFAULT_CERT_CACHE_TTL_MS;
+  const ms = Number(match[1]) * 1000;
+  if (!Number.isFinite(ms)) return DEFAULT_CERT_CACHE_TTL_MS;
+  return Math.min(Math.max(ms, MIN_CERT_CACHE_TTL_MS), MAX_CERT_CACHE_TTL_MS);
+}
+
+async function getFirebasePublicCerts(fetchImpl, forceRefresh = false) {
+  const now = Date.now();
+  const cached = firebaseCertCacheByFetch.get(fetchImpl);
+  if (!forceRefresh && cached && cached.expiresAt > now) {
+    return cached.certs;
+  }
+
+  let resp;
+  try {
+    resp = await fetchImpl(FIREBASE_CERTS_URL, {
+      method: 'GET',
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+    });
+  } catch {
+    return null;
+  }
+  if (!resp || !resp.ok) return null;
+
+  const certs = await resp.json().catch(() => null);
+  if (!certs || typeof certs !== 'object' || Array.isArray(certs)) return null;
+
+  const ttlMs = parseMaxAgeMs(resp.headers?.get?.('cache-control'));
+  firebaseCertCacheByFetch.set(fetchImpl, { certs, expiresAt: now + ttlMs, fetchedAt: now });
+  return certs;
+}
+
 export async function verifyFirebaseBearerToken(authHeader, firebaseProjectId, fetchImpl = fetch) {
   if (!firebaseProjectId || typeof authHeader !== 'string' || !authHeader.startsWith('Bearer ')) {
     return null;
@@ -109,42 +162,67 @@ export async function verifyFirebaseBearerToken(authHeader, firebaseProjectId, f
     return null;
   }
 
-  const url = new URL('https://oauth2.googleapis.com/tokeninfo');
-  url.searchParams.set('id_token', idToken);
+  const parts = idToken.split('.');
+  if (parts.length !== 3) return null;
+  const [headerB64, payloadB64, signatureB64] = parts;
+  if (!signatureB64 || !/^[A-Za-z0-9_-]+$/.test(signatureB64)) return null;
 
-  let resp;
+  const header = decodeBase64UrlJson(headerB64);
+  const claims = decodeBase64UrlJson(payloadB64);
+  if (!header || !claims) return null;
+
+  if (header.alg !== 'RS256' || typeof header.kid !== 'string' || !header.kid.trim()) {
+    return null;
+  }
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (claims.aud !== firebaseProjectId) return null;
+  if (claims.iss !== `https://securetoken.google.com/${firebaseProjectId}`) return null;
+
+  const expSec = Number(claims.exp);
+  if (!Number.isFinite(expSec) || expSec <= nowSec) return null;
+
+  if (claims.iat !== undefined) {
+    const iatSec = Number(claims.iat);
+    if (!Number.isFinite(iatSec) || iatSec > nowSec + 60) return null;
+  }
+  if (claims.auth_time !== undefined) {
+    const authTimeSec = Number(claims.auth_time);
+    if (!Number.isFinite(authTimeSec) || authTimeSec > nowSec + 60) return null;
+  }
+
+  const uid = String(claims.sub || claims.user_id || '').trim();
+  if (!uid || uid.length > 128) return null;
+
+  let certs = await getFirebasePublicCerts(fetchImpl, false);
+  if (!certs) return null;
+
+  let certPem = certs[header.kid];
+  if (typeof certPem !== 'string' || (!certPem.includes('BEGIN CERTIFICATE') && !certPem.includes('BEGIN PUBLIC KEY'))) {
+    // Allow one forced refresh in case Google rotated keys since the last cache fill
+    const prev = firebaseCertCacheByFetch.get(fetchImpl);
+    if (!prev || Date.now() - prev.fetchedAt > 10_000) {
+      certs = await getFirebasePublicCerts(fetchImpl, true);
+      certPem = certs?.[header.kid];
+    }
+  }
+  if (typeof certPem !== 'string' || (!certPem.includes('BEGIN CERTIFICATE') && !certPem.includes('BEGIN PUBLIC KEY'))) {
+    return null;
+  }
+
   try {
-    resp = await fetchImpl(url.toString(), {
-      method: 'GET',
-      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-    });
+    const verifier = createVerify('RSA-SHA256');
+    verifier.update(`${headerB64}.${payloadB64}`);
+    verifier.end();
+    const signatureValid = verifier.verify(certPem, Buffer.from(signatureB64, 'base64url'));
+    if (!signatureValid) return null;
   } catch {
     return null;
   }
-  if (!resp || !resp.ok) return null;
-
-  const claims = await resp.json().catch(() => null);
-  if (!claims || typeof claims !== 'object') return null;
-
-  if (claims.aud !== firebaseProjectId) {
-    return null;
-  }
-  if (claims.iss && claims.iss !== `https://securetoken.google.com/${firebaseProjectId}`) {
-    return null;
-  }
-  if (claims.exp !== undefined) {
-    const expMs = Number(claims.exp) * 1000;
-    if (!Number.isFinite(expMs) || expMs <= Date.now()) {
-      return null;
-    }
-  }
-
-  const uid = String(claims.user_id || claims.sub || '').trim();
-  if (!uid) return null;
 
   return {
     uid,
-    emailVerified: claims.email_verified === 'true' || claims.email_verified === true,
+    emailVerified: claims.email_verified === true || claims.email_verified === 'true',
   };
 }
 
