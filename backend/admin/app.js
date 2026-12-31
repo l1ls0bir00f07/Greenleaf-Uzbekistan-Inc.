@@ -1262,7 +1262,16 @@
     });
 
     applyStaticI18n();
+    startKeepAlivePing();
     await checkAuthStatus();
+  }
+
+  function startKeepAlivePing() {
+    const INTERVAL_MS = 14 * 60 * 1000;
+    const ping = () => {
+      fetch('/health', { method: 'GET', cache: 'no-store' }).catch(() => {});
+    };
+    setInterval(ping, INTERVAL_MS);
   }
 
   async function checkAuthStatus() {
