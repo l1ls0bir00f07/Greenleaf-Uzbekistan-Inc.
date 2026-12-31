@@ -140,7 +140,7 @@ enum class PaymentMethod(val code: String) {
 
     companion object {
         fun fromCode(raw: String?): PaymentMethod =
-            entries.firstOrNull { it.code.equals(raw, ignoreCase = true) } ?: CASH
+            entries.firstOrNull { it.code.equals(raw, ignoreCase = true) } ?: ONLINE_PLACEHOLDER
     }
 }
 
@@ -415,7 +415,7 @@ data class OrderRecord(
     val address: String = "",
     val deliveryMethod: String = "delivery",
     val pickupStore: String = "",
-    val paymentMethod: String = "cash",
+    val paymentMethod: String = "online_placeholder",
     val paymentStatus: String = "pending",
     val comment: String = "",
     val items: List<OrderLineItem> = emptyList(),

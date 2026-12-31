@@ -37,7 +37,9 @@ data class UserPreferencesSnapshot(
     val localBirthDate: String? = null,
     val localGenderCode: String? = null,
     val deletionScheduledUid: String? = null,
-    val deletionScheduledAtMs: Long? = null
+    val deletionScheduledAtMs: Long? = null,
+    val dismissedReviewOrdersUid: String? = null,
+    val dismissedReviewOrderIds: Set<String> = emptySet()
 )
 
 class UserPreferencesStore(context: Context) {
@@ -61,6 +63,8 @@ class UserPreferencesStore(context: Context) {
         val PROFILE_META_JSON = stringPreferencesKey("profile_meta_by_uid")
         val DELETION_SCHEDULE_UID = stringPreferencesKey("deletion_schedule_uid")
         val DELETION_SCHEDULE_AT = stringPreferencesKey("deletion_schedule_at_ms")
+        val DISMISSED_REVIEW_ORDERS_UID = stringPreferencesKey("dismissed_review_orders_uid")
+        val DISMISSED_REVIEW_ORDERS_JSON = stringPreferencesKey("dismissed_review_orders_json")
     }
 
     val preferencesFlow: Flow<UserPreferencesSnapshot> = dataStore.data
@@ -111,7 +115,9 @@ class UserPreferencesStore(context: Context) {
                 localBirthDate = metaObj?.optString("birthDate")?.takeIf { it.isNotBlank() },
                 localGenderCode = metaObj?.optString("genderCode")?.takeIf { it.isNotBlank() },
                 deletionScheduledUid = prefs[Keys.DELETION_SCHEDULE_UID],
-                deletionScheduledAtMs = delAt
+                deletionScheduledAtMs = delAt,
+                dismissedReviewOrdersUid = prefs[Keys.DISMISSED_REVIEW_ORDERS_UID],
+                dismissedReviewOrderIds = decodeStringSet(prefs[Keys.DISMISSED_REVIEW_ORDERS_JSON].orEmpty())
             )
         }
 
@@ -239,6 +245,30 @@ class UserPreferencesStore(context: Context) {
     suspend fun clearProfileMeta() {
         dataStore.edit { prefs ->
             prefs.remove(Keys.PROFILE_META_JSON)
+        }
+    }
+
+    suspend fun saveDismissedReviewOrderIds(uid: String, orderIds: Set<String>) {
+        val arr = JSONArray()
+        orderIds.take(100).forEach { arr.put(it) }
+        dataStore.edit { prefs ->
+            prefs[Keys.DISMISSED_REVIEW_ORDERS_UID] = uid
+            prefs[Keys.DISMISSED_REVIEW_ORDERS_JSON] = arr.toString()
+        }
+    }
+
+    private fun decodeStringSet(raw: String): Set<String> {
+        if (raw.isBlank()) return emptySet()
+        return try {
+            val arr = JSONArray(raw)
+            buildSet(arr.length()) {
+                for (i in 0 until arr.length()) {
+                    val item = arr.optString(i).trim()
+                    if (item.isNotBlank()) add(item)
+                }
+            }
+        } catch (_: Exception) {
+            emptySet()
         }
     }
 

@@ -77,6 +77,7 @@ import com.example.data.OrderRecord
 import com.example.data.OrderStatus
 import com.example.data.ProductItem
 import com.example.data.UserProfile
+import com.example.ui.components.AdminOrderDetailsSheet
 import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.ObserveScrollForBackdrop
 import com.example.ui.components.OrderStatusChip
@@ -122,6 +123,7 @@ fun AdminDashboardScreen(
     var showCreateProduct by remember { mutableStateOf(false) }
     var showAddCategory by remember { mutableStateOf(false) }
     var showAddBrand by remember { mutableStateOf(false) }
+    var selectedOrderForDetails by remember { mutableStateOf<OrderRecord?>(null) }
 
     val analytics = remember(orders, products, categories, customers, lang) {
         ReportExporter.computeAnalytics(orders, products, categories, customers, lang)
@@ -500,10 +502,17 @@ fun AdminDashboardScreen(
                         key = { it.id.ifBlank { it.orderNumber } },
                         contentType = { "admin_order_row" }
                     ) { order ->
+                        val totalUnits = remember(order.items) {
+                            order.items.sumOf { it.quantity.coerceAtLeast(1L) }.toInt()
+                        }
                         Surface(
+                            onClick = { selectedOrderForDetails = order },
                             shape = RoundedCornerShape(18.dp),
                             color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("admin_order_card_${order.id}")
                         ) {
                             Column(
                                 modifier = Modifier.padding(14.dp),
@@ -514,10 +523,14 @@ fun AdminDashboardScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column {
-                                        Text(order.orderNumber, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "${order.customerName} • ${order.customerPhone}",
+                                            text = order.orderNumber.ifBlank { order.id },
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = "${order.customerName.ifBlank { "—" }} • ${order.customerPhone.ifBlank { "—" }}",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -530,10 +543,27 @@ fun AdminDashboardScreen(
                                     OrderStatusChip(status = order.statusEnum, strings = strings)
                                 }
                                 Text(
-                                    text = "${order.city}, ${order.address} • ${formatUzs(order.totalUzs, lang)}",
+                                    text = "${listOf(order.city, order.address.ifBlank { order.pickupStore }).filter { it.isNotBlank() }.joinToString(", ")} • ${formatUzs(order.totalUzs, lang)}",
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Medium
                                 )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = strings.orderItemsCountLabel(totalUnits),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "${strings.moreDetailsBtn} →",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -771,6 +801,19 @@ fun AdminDashboardScreen(
                 )
             }
         }
+    }
+
+    // Live Order Details bottom sheet for admins
+    selectedOrderForDetails?.let { opened ->
+        val liveOrder = orders.firstOrNull { it.id == opened.id && opened.id.isNotBlank() } ?: opened
+        AdminOrderDetailsSheet(
+            order = liveOrder,
+            lang = lang,
+            strings = strings,
+            onDismiss = { selectedOrderForDetails = null },
+            onUpdateStatus = onUpdateOrderStatus,
+            onMessage = onMessage
+        )
     }
 
     if (showCreateProduct || editingProduct != null) {

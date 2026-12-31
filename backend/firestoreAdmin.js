@@ -311,7 +311,7 @@ export function computeAdminAnalytics(products = [], categories = [], orders = [
     const items = Array.isArray(o.items) ? o.items : [];
     for (const item of items) {
       const catId = productCategoryMap.get(item.productId) || 'other';
-      const lineTotal = (Number(item.unitPriceUzs) || 0) * (Number(item.quantity) || 0);
+      const lineTotal = (Number(item.priceUzs ?? item.unitPriceUzs) || 0) * (Number(item.quantity) || 0);
       revenueByCategory.set(catId, (revenueByCategory.get(catId) || 0) + lineTotal);
     }
   }

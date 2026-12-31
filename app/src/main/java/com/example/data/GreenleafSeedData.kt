@@ -19,11 +19,23 @@ object GreenleafSeedData {
     )
 
     val pickupStores = listOf(
-        "TAVEN Flagship — Ташкент, пр. Амира Темура 88",
-        "TAVEN Чиланзар — Ташкент, ул. Бунёдкор 15",
-        "TAVEN Самарканд — ул. Мирзо Улугбека 42",
-        "TAVEN Бухара — ул. Бахоуддина Накшбанда 19",
-        "TAVEN Фергана — ул. Ал-Фаргоний 12"
+        "Пункт выдачи Fargo — Ташкент",
+        "Пункт выдачи Fargo — Самарканд",
+        "Пункт выдачи Fargo — Бухара",
+        "Пункт выдачи Fargo — Фергана",
+        "Пункт выдачи Fargo — Нукус",
+        "Пункт выдачи Fargo — Наманган",
+        "Пункт выдачи Fargo — Андижан",
+        "Пункт выдачи Fargo — Карши",
+        "Пункт выдачи Fargo — Навои",
+        "Пункт выдачи Fargo — Ургенч"
+    )
+
+    val deliveryPartnersPlanned = listOf(
+        "Fargo",
+        "EMU Express",
+        "BTS Express",
+        "Uchar Express"
     )
 
     val categories: List<CategoryItem> = listOf(

@@ -20,6 +20,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,6 +49,7 @@ import com.example.ui.components.ObservePagerForBackdrop
 import com.example.ui.components.ObserveScrollForBackdrop
 import com.example.ui.components.ProductCardActions
 import com.example.ui.components.TavenCardSkeleton
+import com.example.ui.components.TavenPullToRefreshIndicator
 import com.example.ui.components.liquidBackdropSource
 import com.example.ui.components.rememberLiquidBackdropState
 import com.example.ui.i18n.AppStrings
@@ -200,9 +202,19 @@ fun HomeScreen(
 
     val openAllCatalog = remember(onOpenCatalogWithCategory) { { onOpenCatalogWithCategory(null) } }
 
+    val pullRefreshState = rememberPullToRefreshState()
     PullToRefreshBox(
+        state = pullRefreshState,
         isRefreshing = isRefreshing,
         onRefresh = onRefresh,
+        indicator = {
+            TavenPullToRefreshIndicator(
+                state = pullRefreshState,
+                isRefreshing = isRefreshing,
+                topOffset = 112.dp,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
+        },
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)

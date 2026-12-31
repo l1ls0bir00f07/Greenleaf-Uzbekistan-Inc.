@@ -24,8 +24,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LocalShipping
+import androidx.compose.material.icons.rounded.RateReview
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -49,6 +51,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -63,14 +66,21 @@ import com.example.data.AppLanguage
 import com.example.data.CartItem
 import com.example.data.DeliveryMethod
 import com.example.data.GreenleafSeedData
+import com.example.data.OrderLineItem
 import com.example.data.OrderRecord
 import com.example.data.OrderStatus
 import com.example.data.PaymentMethod
 import com.example.data.UserProfile
+import com.example.ui.components.CustomerOrderCard
 import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.OrderStatusChip
 import com.example.ui.components.TavenPayButton
 import com.example.ui.i18n.AppStrings
+import com.example.ui.theme.TavenIndigo
+import com.example.ui.theme.TavenMutedText
+import com.example.ui.theme.TavenOutlineLight
+import com.example.ui.theme.TavenSurfaceSoft
+import com.example.ui.theme.TavenWhite
 import com.example.util.formatTimestamp
 import com.example.util.formatUzPhoneHint
 import com.example.util.formatUzs
@@ -132,7 +142,7 @@ fun CheckoutScreen(
     }
     var deliveryMethod by remember { mutableStateOf(DeliveryMethod.DELIVERY) }
     var pickupStore by remember { mutableStateOf(GreenleafSeedData.pickupStores.first()) }
-    var paymentMethod by remember { mutableStateOf(PaymentMethod.CASH) }
+    val paymentMethod = PaymentMethod.ONLINE_PLACEHOLDER
     var comment by remember { mutableStateOf("") }
 
     var cityMenuExpanded by remember { mutableStateOf(false) }
@@ -313,8 +323,33 @@ fun CheckoutScreen(
                             onClick = { deliveryMethod = DeliveryMethod.PICKUP },
                             leadingIcon = { Icon(Icons.Rounded.Storefront, contentDescription = null, modifier = Modifier.size(18.dp)) },
                             label = { Text(strings.storePickup) },
-                            modifier = Modifier.heightIn(min = 48.dp)
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("checkout_pickup_fargo_chip")
                         )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = strings.deliveryPartnerNotice,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
                 }
             }
@@ -415,46 +450,67 @@ fun CheckoutScreen(
                 }
             }
 
-            // Payment Method
+            // Payment Method (online card only)
             item {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text(strings.paymentMethodTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Spacer(modifier = Modifier.height(6.dp))
-                        PaymentMethod.entries.forEach { method ->
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            strings.paymentMethodTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("checkout_payment_online_only"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CreditCard,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = strings.paymentLabel(PaymentMethod.ONLINE_PLACEHOLDER),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            RadioButton(
+                                selected = true,
+                                onClick = null
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .clickable { paymentMethod = method },
+                                modifier = Modifier.padding(10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                RadioButton(
-                                    selected = paymentMethod == method,
-                                    onClick = { paymentMethod = method }
+                                Icon(
+                                    imageVector = Icons.Rounded.Info,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(strings.paymentLabel(method), style = MaterialTheme.typography.bodyMedium)
-                            }
-                        }
-                        if (paymentMethod == PaymentMethod.ONLINE_PLACEHOLDER) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(Icons.Rounded.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(strings.onlinePaymentNotice, style = MaterialTheme.typography.bodySmall)
-                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = strings.onlinePaymentNotice,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
                             }
                         }
                     }
@@ -581,38 +637,88 @@ fun OrdersHistoryScreen(
     strings: AppStrings,
     orders: List<OrderRecord>,
     onBack: () -> Unit,
-    onCancelOrder: (String) -> Unit
+    onCancelOrder: (String) -> Unit,
+    onLeaveReview: ((OrderRecord, OrderLineItem) -> Unit)? = null,
+    onMessage: (String) -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
 
+    // 0 = Активные, 1 = Все (matches reference screenshot default on Все or Active when present)
+    val activeOrders = remember(orders) {
+        orders.filter { it.statusEnum != OrderStatus.DELIVERED && it.statusEnum != OrderStatus.CANCELLED }
+    }
+    var selectedTab by remember { mutableIntStateOf(if (activeOrders.isNotEmpty()) 0 else 1) }
+    val visibleOrders = if (selectedTab == 0) activeOrders else orders
+
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = TavenSurfaceSoft,
         topBar = {
-            TopAppBar(
-                title = { Text(strings.orderHistory) },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground
-                ),
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+            Column(modifier = Modifier.background(TavenWhite)) {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = strings.orderHistory,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = TavenWhite,
+                        titleContentColor = MaterialTheme.colorScheme.onBackground
+                    ),
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        }
+                    }
+                )
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    listOf(
+                        0 to strings.ordersTabActive,
+                        1 to strings.ordersTabAll
+                    ).forEach { (idx, label) ->
+                        val isSelected = selectedTab == idx
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .clickable { selectedTab = idx }
+                                .testTag("orders_tab_$idx"),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Bottom
+                        ) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) TavenIndigo else TavenMutedText
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(if (isSelected) 2.5.dp else 1.dp)
+                                    .background(if (isSelected) TavenIndigo else TavenOutlineLight)
+                            )
+                        }
                     }
                 }
-            )
+            }
         }
     ) { padding ->
-        if (orders.isEmpty()) {
+        if (visibleOrders.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding),
+                    .padding(padding)
+                    .padding(24.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = strings.noOrdersYet,
+                    text = if (selectedTab == 0 && orders.isNotEmpty()) strings.noActiveOrders else strings.noOrdersYet,
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = TavenMutedText,
+                    textAlign = TextAlign.Center
                 )
             }
         } else {
@@ -624,85 +730,18 @@ fun OrdersHistoryScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(
-                    items = orders,
+                    items = visibleOrders,
                     key = { it.id.ifBlank { it.orderNumber } },
                     contentType = { "order_card" }
                 ) { order ->
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    Text(
-                                        text = order.orderNumber,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = formatTimestamp(order.createdAt),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                OrderStatusChip(status = order.statusEnum, strings = strings)
-                            }
-                            HorizontalDivider()
-                            order.items.forEach { line ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = "${line.localizedName(lang)} × ${line.quantity}",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Text(
-                                        text = formatUzs(line.priceUzs * line.quantity, lang),
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
-                                }
-                            }
-                            HorizontalDivider()
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "${order.city} • ${order.address}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text(
-                                    text = formatUzs(order.totalUzs, lang),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                            if (order.statusEnum == OrderStatus.PENDING) {
-                                OutlinedButton(
-                                    onClick = { onCancelOrder(order.id) },
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.heightIn(min = 48.dp)
-                                ) {
-                                    Text(strings.cancelOrder, color = MaterialTheme.colorScheme.error)
-                                }
-                            }
-                        }
-                    }
+                    CustomerOrderCard(
+                        order = order,
+                        lang = lang,
+                        strings = strings,
+                        onCopyOrderNumber = { onMessage(strings.copiedToast) },
+                        onCancelOrder = onCancelOrder,
+                        onLeaveReview = onLeaveReview
+                    )
                 }
             }
         }

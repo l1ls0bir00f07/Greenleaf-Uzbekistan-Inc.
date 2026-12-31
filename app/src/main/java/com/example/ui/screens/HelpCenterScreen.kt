@@ -103,17 +103,17 @@ fun HelpCenterScreen(
                 HelpGuideSection(
                     Icons.Rounded.ShoppingBag,
                     "Savat va buyurtma berish",
-                    "Mahsulot miqdorini tanlang, savatga o'ting va qabul qilish usulini (kuryer yoki olib ketish) hamda to'lov turini belgilang."
+                    "Mahsulot miqdorini tanlang, savatga o'ting va qabul qilish usulini (eshikkacha yetkazish yoki Fargo punktidan olib ketish) hamda karta orqali onlayn to'lovni tasdiqlang."
                 ),
                 HelpGuideSection(
                     Icons.Rounded.LocalShipping,
                     "Yetkazib berish va manzillar",
-                    "Manzilni xaritadan tanlang: tizim uni Shahar, Tuman, Ko'cha, Uy formatida saqlaydi. 300 000 so'mdan boshlab yetkazib berish bepul."
+                    "Manzilni xaritadan tanlang: tizim uni Shahar, Tuman, Ko'cha, Uy formatida saqlaydi. Ustuvor pochta hamkori — Fargo (kelishuv jarayonida); keyinchalik EMU Express, BTS Express va Uchar Express qo'shilishi rejalashtirilgan. 300 000 so'mdan boshlab yetkazib berish bepul."
                 ),
                 HelpGuideSection(
                     Icons.Rounded.Payments,
                     "To'lov usullari",
-                    "Buyurtmani qabul qilishda naqd pul yoki Humo/Uzcard karta orqali kuryerga to'lashingiz mumkin."
+                    "To'lov faqat bank kartasi orqali onlayn (Uzcard / Humo / Visa / Mastercard) amalga oshiriladi. Naqd pul va kuryerga to'lov qabul qilinmaydi."
                 ),
                 HelpGuideSection(
                     Icons.Rounded.Replay,
@@ -141,17 +141,17 @@ fun HelpCenterScreen(
                 HelpGuideSection(
                     Icons.Rounded.ShoppingBag,
                     "Корзина и оформление заказа",
-                    "Добавьте товары в корзину, проверьте итоговую сумму, выберите доставку курьером или самовывоз, затем укажите способ оплаты и подтвердите заказ."
+                    "Добавьте товары в корзину, проверьте итоговую сумму, выберите доставку до двери или самовывоз из Fargo и подтвердите заказ с оплатой картой онлайн."
                 ),
                 HelpGuideSection(
                     Icons.Rounded.LocalShipping,
                     "Доставка и адреса на карте",
-                    "Выберите точку доставки на карте — адрес автоматически сохраняется в удобном формате «Город, Район, Улица, Дом». При заказе от 300 000 сум доставка бесплатная."
+                    "Выберите точку доставки на карте — адрес сохраняется в формате «Город, Район, Улица, Дом». Приоритетный партнёр доставки — сеть Fargo (подключение на этапе согласования); далее планируются EMU Express, BTS Express и Uchar Express. При заказе от 300 000 сум доставка бесплатная."
                 ),
                 HelpGuideSection(
                     Icons.Rounded.Payments,
                     "Способы оплаты",
-                    "Доступна оплата наличными или картой (Humo / Uzcard) курьеру при получении заказа."
+                    "Оплата принимается только банковской картой онлайн (Uzcard / Humo / Visa / Mastercard). Наличные и оплата картой курьеру не предусмотрены."
                 ),
                 HelpGuideSection(
                     Icons.Rounded.Replay,

@@ -432,6 +432,7 @@ private fun MainStoreApp(
     val myOrders by viewModel.myOrders.collectAsStateWithLifecycle()
     val allReviews by viewModel.allReviews.collectAsStateWithLifecycle()
     val myReviews by viewModel.myReviews.collectAsStateWithLifecycle()
+    val pendingReviewOrder by viewModel.pendingReviewOrder.collectAsStateWithLifecycle()
     val ratingStatsByProduct by viewModel.ratingStatsByProduct.collectAsStateWithLifecycle()
     val adminOrders by viewModel.adminAllOrders.collectAsStateWithLifecycle()
     val adminCustomers by viewModel.adminAllCustomers.collectAsStateWithLifecycle()
@@ -714,6 +715,67 @@ private fun MainStoreApp(
                     PostLoginPermissionOnboardingFlow(
                         strings = strings,
                         onCompleted = viewModel::markPermissionOnboardingDone
+                    )
+                }
+
+                // Gentle marketplace prompt to review a newly delivered order
+                var reviewComposerTarget by remember {
+                    mutableStateOf<Triple<String, com.example.data.ProductItem, Int>?>(null)
+                }
+                val activePromptOrder = pendingReviewOrder
+                if (activePromptOrder != null &&
+                    !needsPermissionOnboarding &&
+                    activeSubScreen == null &&
+                    reviewComposerTarget == null
+                ) {
+                    val reviewedIds = remember(myReviews) { myReviews.map { it.productId }.toSet() }
+                    com.example.ui.components.DeliveredOrderReviewPromptSheet(
+                        order = activePromptOrder,
+                        reviewedProductIds = reviewedIds,
+                        lang = lang,
+                        strings = strings,
+                        onDismissLater = { viewModel.dismissOrderReviewPrompt(activePromptOrder.id) },
+                        onPickItemToReview = { line, star ->
+                            val targetProduct = products.firstOrNull { it.id == line.productId }
+                                ?: com.example.data.ProductItem(
+                                    id = line.productId,
+                                    nameRu = line.nameRu,
+                                    nameUz = line.nameUz,
+                                    brand = line.brand,
+                                    priceUzs = line.priceUzs,
+                                    imageKey = line.imageKey,
+                                    imageUrl = line.imageUrl
+                                )
+                            reviewComposerTarget = Triple(activePromptOrder.id, targetProduct, star)
+                        }
+                    )
+                }
+
+                reviewComposerTarget?.let { (orderId, targetProduct, initialStar) ->
+                    com.example.ui.components.ModernReviewComposerSheet(
+                        productTitle = targetProduct.localizedName(lang),
+                        productBrand = targetProduct.brand,
+                        productImageKey = targetProduct.imageKey,
+                        productImageUrl = targetProduct.imageUrl,
+                        initialRating = initialStar,
+                        strings = strings,
+                        onDismiss = {
+                            viewModel.dismissOrderReviewPrompt(orderId)
+                            reviewComposerTarget = null
+                        },
+                        onSubmit = { rating, comment, onDone ->
+                            viewModel.submitProductReview(
+                                product = targetProduct,
+                                rating = rating,
+                                comment = comment,
+                                successMsg = strings.reviewSubmittedMsg
+                            ) { ok ->
+                                if (ok) {
+                                    viewModel.dismissOrderReviewPrompt(orderId)
+                                }
+                                onDone(ok)
+                            }
+                        }
                     )
                 }
             }

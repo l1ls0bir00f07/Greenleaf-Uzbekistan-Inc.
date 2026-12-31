@@ -68,12 +68,12 @@ object LegalContent {
         LegalSection(
             10,
             "Условия и сроки доставки",
-            "Доставка осуществляется курьерской службой либо путём самовывоза в пределах обслуживаемых городов Республики Узбекистан. Расчётные сроки и стоимость доставки доводятся до сведения Пользователя до момента подтверждения заказа. Сроки могут быть скорректированы при неблагоприятных погодных, дорожных или иных объективных обстоятельствах."
+            "Доставка осуществляется через партнёрские почтово-логистические службы (в приоритете — сеть Fargo, по мере подключения партнёров) либо путём самовывоза из пунктов выдачи в обслуживаемых городах Республики Узбекистан. Расчётные сроки и стоимость доставки доводятся до сведения Пользователя до момента подтверждения заказа. Сроки могут быть скорректированы при неблагоприятных погодных, дорожных или иных объективных обстоятельствах."
         ),
         LegalSection(
             11,
             "Порядок оплаты",
-            "Перечень доступных способов оплаты отображается непосредственно при оформлении заказа (включая оплату наличными и банковскими картами при получении). Безналичные электронные платежи, при их активации, обрабатываются исключительно через лицензированных платёжных операторов Республики Узбекистан с соблюдением применимых стандартов безопасности. Оператор не запрашивает PIN-коды, CVV/CVC и одноразовые пароли банковских карт вне защищённого платёжного шлюза."
+            "Оплата заказов осуществляется исключительно безналично банковской картой онлайн через защищённые платёжные сервисы. Оплата наличными или картой курьеру не производится. Электронные платежи обрабатываются исключительно через лицензированных платёжных операторов Республики Узбекистан с соблюдением применимых стандартов безопасности. Оператор не запрашивает PIN-коды, CVV/CVC и одноразовые пароли банковских карт вне защищённого платёжного шлюза."
         ),
         LegalSection(
             12,
@@ -174,12 +174,12 @@ object LegalContent {
         LegalSection(
             10,
             "Yetkazib berish shartlari va muddatlari",
-            "Yetkazib berish xizmat ko'rsatiladigan shaharlar doirasida kuryer orqali yoki do'kondan olib ketish usulida amalga oshiriladi. Taxminiy muddat va narx buyurtmani tasdiqlashdan oldin ko'rsatiladi."
+            "Yetkazib berish hamkor pochta-logistika xizmatlari (ustuvor hamkor — Fargo tarmog'i) orqali yoki O'zbekiston Respublikasining xizmat ko'rsatiladigan shaharlaridagi olib ketish punktlaridan amalga oshiriladi. Taxminiy muddat va narx buyurtmani tasdiqlashdan oldin ko'rsatiladi."
         ),
         LegalSection(
             11,
             "To'lov tartibi",
-            "Mavjud to'lov usullari buyurtmani rasmiylashtirish bosqichida ko'rsatiladi (jumladan, qabul qilishda naqd pul va bank kartalari orqali). Elektron to'lovlar faqat O'zbekiston Respublikasida litsenziyalangan to'lov operatorlari orqali amalga oshiriladi. Operator himoyalangan to'lov shlyuzidan tashqarida bank kartasining PIN, CVV/CVC yoki bir martalik kodlarini so'ramaydi."
+            "Buyurtmalar uchun to'lov faqat bank kartasi orqali onlayn tarzda amalga oshiriladi; naqd pul va kuryerga karta orqali to'lov qabul qilinmaydi. Elektron to'lovlar faqat O'zbekiston Respublikasida litsenziyalangan to'lov operatorlari orqali amalga oshiriladi. Operator himoyalangan to'lov shlyuzidan tashqarida bank kartasining PIN, CVV/CVC yoki bir martalik kodlarini so'ramaydi."
         ),
         LegalSection(
             12,

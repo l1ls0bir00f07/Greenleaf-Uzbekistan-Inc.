@@ -337,7 +337,21 @@ fun MainSubScreenHost(
             strings = strings,
             orders = myOrders,
             onBack = viewModel::popDestination,
-            onCancelOrder = viewModel::cancelOrder
+            onCancelOrder = viewModel::cancelOrder,
+            onLeaveReview = { _, line ->
+                val prod = catalogState.products.firstOrNull { it.id == line.productId }
+                    ?: com.example.data.ProductItem(
+                        id = line.productId,
+                        nameRu = line.nameRu,
+                        nameUz = line.nameUz,
+                        brand = line.brand,
+                        priceUzs = line.priceUzs,
+                        imageKey = line.imageKey,
+                        imageUrl = line.imageUrl
+                    )
+                viewModel.openDestination(StoreDestination.ProductDetail(prod))
+            },
+            onMessage = viewModel::postMessage
         )
 
         StoreDestination.MyReviews -> MyReviewsScreen(

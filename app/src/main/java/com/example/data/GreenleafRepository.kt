@@ -1032,7 +1032,7 @@ class GreenleafRepository(
             }
 
             val paymentStatus = when (paymentMethod) {
-                PaymentMethod.ONLINE_PLACEHOLDER -> "authorized_demo"
+                PaymentMethod.ONLINE_PLACEHOLDER -> "pending_online_payment"
                 else -> "pending"
             }
 

@@ -247,16 +247,16 @@ class AppStrings(val lang: AppLanguage) {
     val mapSelectedPointTitle = t("Выбранная точка доставки", "Tanlangan yetkazib berish nuqtasi")
     val mapLoadingAddress = t("Определяем адрес...", "Manzil aniqlanmoqda...")
     val mapYandexFallbackNotice = t(
-        "Гео-карта TAVEN (для фирменных тайлов Yandex MapKit добавьте ключ Mobile SDK в Secrets).",
-        "TAVEN geo-xaritasi (Yandex MapKit tayllari uchun Secrets bo'limiga Mobile SDK kalitini qo'shing)."
+        "Интерактивная карта TAVEN для выбора точного адреса.",
+        "Aniq manzilni tanlash uchun TAVEN interaktiv xaritasi."
     )
     val mapLoadingTiles = t("Загрузка карты...", "Xarita yuklanmoqda...")
     val mapTileError = t(
-        "Не удалось загрузить тайлы Yandex MapKit. Проверьте интернет или привязку ключа MapKit SDK.",
-        "Yandex MapKit tayllarini yuklab bo'lmadi. Internet yoki MapKit SDK kaliti sozlamalarini tekshiring."
+        "Не удалось загрузить карту. Проверьте подключение к интернету и попробуйте снова.",
+        "Xaritani yuklab bo'lmadi. Internet aloqasini tekshirib, qayta urinib ko'ring."
     )
     val mapRetryBtn = t("Повторить", "Qayta urinish")
-    val mapOsmModeChip = t("Live Geo Map", "Live Geo Xarita")
+    val mapOsmModeChip = t("Карта", "Xarita")
 
     // Navigation
     val navHome = t("Главная", "Bosh sahifa")
@@ -338,6 +338,26 @@ class AppStrings(val lang: AppLanguage) {
         "$count ta sharh"
     )
     val ratingSummaryEmpty = t("Нет оценок", "Baholar yo'q")
+    val verifiedBuyerLabel = t("Покупатель", "Xaridor")
+    val laterBtn = t("Позже", "Keyinroq")
+    val reviewQuickTagsLabel = t("Что понравилось?", "Nima yoqdi?")
+    val reviewQuickTags: List<String> = if (lang == AppLanguage.UZ) {
+        listOf("A'lo sifat", "Tez yetkazish", "Chiroyli qadoq", "Suratdagidek", "Qulay narx")
+    } else {
+        listOf("Отличное качество", "Быстрая доставка", "Аккуратная упаковка", "Как на фото", "Отличная цена")
+    }
+    fun reviewRatingMood(rating: Int): String = when (rating.coerceIn(1, 5)) {
+        1 -> t("Очень плохо", "Juda yomon")
+        2 -> t("Не понравилось", "Yoqmadi")
+        3 -> t("Нормально", "Yaxshi emas")
+        4 -> t("Хорошо", "Yaxshi")
+        else -> t("Отлично!", "A'lo!")
+    }
+    val deliveredPromptTitle = t("Заказ доставлен! Как вам покупки?", "Buyurtma yetkazildi! Xaridlar yoqdimi?")
+    fun deliveredPromptSubtitle(orderNumber: String): String = t(
+        "Если будет минутка, поделитесь впечатлениями о заказе $orderNumber — это поможет другим покупателям.",
+        "Vaqtingiz bo'lsa, $orderNumber buyurtmasi haqida fikringizni yozing — bu boshqa xaridorlarga yordam beradi."
+    )
 
     // Catalog, Search & Filter
     val recentSearches = t("Недавние запросы", "So'nggi qidiruvlar")
@@ -399,16 +419,20 @@ class AppStrings(val lang: AppLanguage) {
         "Iltimos, amaldagi yetkazib berish manzilini kiriting yoki tanlang."
     )
     val deliveryMethodTitle = t("Способ получения", "Qabul qilish usuli")
-    val homeDelivery = t("Курьером до двери", "Kuryer orqali uyga")
-    val storePickup = t("Самовывоз из магазина TAVEN", "TAVEN do'konidan olib ketish")
-    val selectStore = t("Выберите филиал", "Filialni tanlang")
+    val homeDelivery = t("Доставка до двери", "Eshikkacha yetkazish")
+    val storePickup = t("Самовывоз из Fargo", "Fargo punktidan olib ketish")
+    val selectStore = t("Выберите пункт Fargo", "Fargo punktini tanlang")
+    val deliveryPartnerNotice = t(
+        "Приоритетный партнёр доставки — сеть Fargo (подключение в процессе согласования). Позже также планируются EMU Express, BTS Express и Uchar Express. Точный пункт и срок подтвердит оператор.",
+        "Ustuvor yetkazib berish hamkori — Fargo tarmog'i (hamkorlik kelishuv jarayonida). Keyinchalik EMU Express, BTS Express va Uchar Express ham rejalashtirilgan. Aniq punkt va muddatni operator tasdiqlaydi."
+    )
     val paymentMethodTitle = t("Способ оплаты", "To'lov usuli")
     val orderCommentLabel = t("Комментарий к заказу (необязательно)", "Buyurtma izohi (ixtiyoriy)")
     val orderSummary = t("Состав заказа", "Buyurtma tarkibi")
     val confirmOrderBtn = t("Подтвердить заказ", "Buyurtmani tasdiqlash")
     val onlinePaymentNotice = t(
-        "Демо-режим онлайн-оплаты: реальное списание средств не производится.",
-        "Onlayn to'lov demo-rejimi: haqiqiy pul yechilmaydi."
+        "Оплата принимается только банковской картой онлайн (Uzcard / Humo / Visa / Mastercard). Наличные и оплата курьеру недоступны.",
+        "To'lov faqat bank kartasi orqali onlayn qabul qilinadi (Uzcard / Humo / Visa / Mastercard). Naqd pul va kuryerga to'lov mavjud emas."
     )
     val orderSuccessTitle = t("Заказ оформлен!", "Buyurtma qabul qilindi!")
     val orderNumberLabel = t("Номер заказа", "Buyurtma raqami")
@@ -419,8 +443,33 @@ class AppStrings(val lang: AppLanguage) {
     val editProfile = t("Редактировать профиль", "Profilni tahrirlash")
     val save = t("Сохранить", "Saqlash")
     val cancel = t("Отмена", "Bekor qilish")
-    val orderHistory = t("История заказов", "Buyurtmalar tarixi")
+    val orderHistory = t("Мои заказы", "Buyurtmalarim")
     val noOrdersYet = t("У вас пока нет заказов", "Sizda hali buyurtmalar yo'q")
+    val ordersTabActive = t("Активные", "Faol")
+    val ordersTabAll = t("Все", "Barchasi")
+    val noActiveOrders = t("Сейчас нет активных заказов", "Hozirda faol buyurtmalar yo'q")
+    val orderWord = t("Заказ", "Buyurtma")
+    val copyOrderNumberCd = t("Скопировать номер заказа", "Buyurtma raqamini nusxalash")
+    val copiedToast = t("Номер заказа скопирован", "Buyurtma raqami nusxalandi")
+    val orderToPickupPoint = t("В пункт выдачи", "Topshirish punktiga")
+    val orderCourierDelivery = t("Доставка до двери", "Eshikkacha yetkazish")
+    val orderRecipientTitle = t("Получатель заказа", "Buyurtma qabul qiluvchi")
+    val moreDetailsBtn = t("Подробнее", "Batafsil")
+    val hideDetailsBtn = t("Скрыть", "Yopish")
+    val showItemsBtn = t("Показать товары", "Mahsulotlarni ko'rish")
+    val quantityLabel = t("Количество", "Soni")
+    val priceCostLabel = t("Стоимость", "Narxi")
+    val paymentStatusLabel = t("Статус оплаты", "To'lov holati")
+    val updatedAtLabel = t("Обновлён", "Yangilangan")
+    val changeOrderStatusLabel = t("Статус заказа", "Buyurtma holati")
+    fun orderItemsCountLabel(count: Int): String = t(
+        when {
+            count % 10 == 1 && count % 100 != 11 -> "$count товар"
+            count % 10 in 2..4 && count % 100 !in 12..14 -> "$count товара"
+            else -> "$count товаров"
+        },
+        "$count ta mahsulot"
+    )
     val savedAddressesTitle = t("Сохранённые адреса", "Saqlangan manzillar")
     val addAddress = t("Добавить адрес", "Manzil qo'shish")
     val languageLabel = t("Язык интерфейса", "Interfeys tili")
@@ -632,9 +681,9 @@ class AppStrings(val lang: AppLanguage) {
     )
 
     fun paymentLabel(method: PaymentMethod): String = when (method) {
-        PaymentMethod.CASH -> t("Наличными при получении", "Qabul qilishda naqd pul")
-        PaymentMethod.CARD -> t("Картой курьеру (Humo / Uzcard)", "Kuryer orqali karta (Humo / Uzcard)")
-        PaymentMethod.ONLINE_PLACEHOLDER -> t("Онлайн-оплата (Демо-шлюз)", "Onlayn to'lov (Demo-shlyuz)")
+        PaymentMethod.CASH -> t("Наличными (архив)", "Naqd pul (arxiv)")
+        PaymentMethod.CARD -> t("Картой курьеру (архив)", "Kuryer orqali karta (arxiv)")
+        PaymentMethod.ONLINE_PLACEHOLDER -> t("Картой онлайн (Uzcard / Humo / Visa)", "Karta orqali onlayn (Uzcard / Humo / Visa)")
     }
 
     fun statusLabel(status: OrderStatus): String = when (status) {

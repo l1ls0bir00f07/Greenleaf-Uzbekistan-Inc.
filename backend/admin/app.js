@@ -113,6 +113,36 @@
       diagMissingDb: 'FIRESTORE_DATABASE_ID: не задан (будет использована база (default)).',
       diagWhitespaceKey: 'В имени одной из переменных Render обнаружены лишние пробелы — перепроверьте имена ключей.',
       diagCaseMismatchKey: 'Имя одной из переменных Render указано в неверном регистре — используйте строго ЗАГЛАВНЫЕ буквы.',
+      orderWord: 'Заказ',
+      orderDetailsTitle: 'Подробности заказа',
+      recipientLabel: 'Получатель',
+      fullNameLabel: 'ФИО',
+      phoneLabel: 'Телефон',
+      deliveryLabel: 'Доставка и оплата',
+      cityLabel: 'Город',
+      addressLabel: 'Адрес',
+      pickupStoreLabel: 'Пункт выдачи',
+      paymentLabel: 'Способ оплаты',
+      paymentMethodOnline: 'Картой онлайн',
+      paymentMethodCard: 'Картой',
+      paymentMethodCash: 'Наличными',
+      paymentStatusLabel: 'Статус оплаты',
+      commentLabel: 'Комментарий',
+      itemsTitle: 'Товары в заказе',
+      openDetails: 'Подробнее →',
+      copyBtn: 'Копировать номер',
+      copiedToast: 'Номер заказа скопирован',
+      subtotalLabel: 'Товары',
+      deliveryFeeLabel: 'Доставка',
+      totalLabel: 'Итого',
+      freeLabel: 'Бесплатно',
+      createdAtLabel: 'Создан',
+      updatedAtLabel: 'Обновлён',
+      pickupLabel: 'Самовывоз Fargo',
+      courierLabel: 'Доставка до двери',
+      callPhone: 'Позвонить клиенту',
+      statusLabel: 'Статус заказа',
+      itemsCountSuffix: 'шт.',
       status: {
         pending: 'Ожидает',
         confirmed: 'Подтверждён',
@@ -204,6 +234,36 @@
       diagMissingDb: 'FIRESTORE_DATABASE_ID: ko‘rsatilmagan ((default) baza ishlatiladi).',
       diagWhitespaceKey: 'Render o‘zgaruvchilari nomida ortiqcha bo‘sh joy aniqlandi — nomlarni tekshiring.',
       diagCaseMismatchKey: 'Render o‘zgaruvchisi nomi noto‘g‘ri registrda — faqat KATTA harflardan foydalaning.',
+      orderWord: 'Buyurtma',
+      orderDetailsTitle: 'Buyurtma tafsilotlari',
+      recipientLabel: 'Qabul qiluvchi',
+      fullNameLabel: 'F.I.Sh.',
+      phoneLabel: 'Telefon',
+      deliveryLabel: 'Yetkazish va to‘lov',
+      cityLabel: 'Shahar',
+      addressLabel: 'Manzil',
+      pickupStoreLabel: 'Topshirish punkti',
+      paymentLabel: 'To‘lov usuli',
+      paymentMethodOnline: 'Karta orqali onlayn',
+      paymentMethodCard: 'Karta bilan',
+      paymentMethodCash: 'Naqd pul',
+      paymentStatusLabel: 'To‘lov holati',
+      commentLabel: 'Izoh',
+      itemsTitle: 'Buyurtmadagi mahsulotlar',
+      openDetails: 'Batafsil →',
+      copyBtn: 'Raqamni nusxalash',
+      copiedToast: 'Buyurtma raqami nusxalandi',
+      subtotalLabel: 'Mahsulotlar',
+      deliveryFeeLabel: 'Yetkazib berish',
+      totalLabel: 'Jami',
+      freeLabel: 'Bepul',
+      createdAtLabel: 'Yaratilgan',
+      updatedAtLabel: 'Yangilangan',
+      pickupLabel: 'Fargo punktidan olib ketish',
+      courierLabel: 'Eshikkacha yetkazish',
+      callPhone: 'Mijozga qo‘ng‘iroq qilish',
+      statusLabel: 'Buyurtma holati',
+      itemsCountSuffix: 'dona',
       status: {
         pending: 'Kutilmoqda',
         confirmed: 'Tasdiqlangan',
@@ -230,6 +290,46 @@
   function formatUzs(value) {
     const num = Math.round(Number(value) || 0);
     return num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' UZS';
+  }
+
+  function formatOrderDate(raw) {
+    if (!raw) return '—';
+    try {
+      const date = typeof raw === 'number' ? new Date(raw) : new Date(raw);
+      if (Number.isNaN(date.getTime())) return String(raw);
+      return date.toLocaleString(lang === 'uz' ? 'uz-UZ' : 'ru-RU', {
+        year: 'numeric',
+        month: 'short',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    } catch {
+      return String(raw);
+    }
+  }
+
+  function getOrderPhone(order) {
+    return (order && (order.customerPhone || order.phone)) ? String(order.customerPhone || order.phone) : '';
+  }
+
+  function getItemUnitPrice(item) {
+    return Number((item && (item.priceUzs ?? item.unitPriceUzs)) ?? 0) || 0;
+  }
+
+  function getPaymentLabel(code) {
+    const c = String(code || '').toLowerCase();
+    if (c === 'cash') return t('paymentMethodCash');
+    if (c === 'card') return t('paymentMethodCard');
+    return t('paymentMethodOnline');
+  }
+
+  function orderStatusBadgeClass(status) {
+    const s = String(status || 'pending').toLowerCase();
+    if (s === 'delivered') return 'badge-success';
+    if (s === 'cancelled') return 'badge-error';
+    if (s === 'pending') return 'badge-amber';
+    return 'badge-indigo';
   }
 
   function safeImageUrl(raw) {
@@ -501,13 +601,15 @@
   }
 
   function exportOrdersCsv() {
-    const header = ['OrderNumber', 'Customer', 'Phone', 'City', 'Address', 'Status', 'TotalUZS', 'CreatedAt'];
+    const header = ['OrderNumber', 'Customer', 'Phone', 'City', 'Address', 'DeliveryMethod', 'PaymentMethod', 'Status', 'TotalUZS', 'CreatedAt'];
     const rows = (dashboard.orders || []).map((o) => [
       o.orderNumber || o.id,
       o.customerName || '',
-      o.phone || '',
+      getOrderPhone(o),
       o.city || '',
-      o.address || '',
+      o.address || o.pickupStore || '',
+      o.deliveryMethod || '',
+      o.paymentMethod || '',
       o.status || '',
       o.totalUzs || 0,
       o.createdAt || '',
@@ -880,6 +982,191 @@
     openModal(isNew ? t('addProduct') : t('editProduct'), form);
   }
 
+  async function updateOrderStatus(orderId, newStatus, onUpdated) {
+    const res = await apiFetch('/api/v1/admin/orders/' + encodeURIComponent(orderId) + '/status', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: newStatus }),
+    });
+    if (res.ok) {
+      showToast(t('savedToast'));
+      await loadDashboard();
+      if (typeof onUpdated === 'function') {
+        const refreshed = (dashboard.orders || []).find((x) => x.id === orderId);
+        onUpdated(refreshed || null);
+      }
+    } else {
+      showToast(res.data.error || 'Error');
+    }
+  }
+
+  function buildOrderItemThumb(item, className) {
+    const url = safeImageUrl(item && item.imageUrl);
+    const fallback = String((item && (item.brand || item.nameRu)) || 'TV').slice(0, 2).toUpperCase();
+    const wrap = el('div', { className });
+    if (url) {
+      const img = el('img', { src: url, alt: (item && (item.nameRu || item.nameUz)) || '' });
+      img.addEventListener('error', () => {
+        clearNode(wrap);
+        wrap.textContent = fallback;
+      });
+      wrap.appendChild(img);
+    } else {
+      wrap.textContent = fallback;
+    }
+    return wrap;
+  }
+
+  function buildDetailRow(label, value, extraValueClass) {
+    return el('div', { className: 'detail-row' }, [
+      el('span', { className: 'detail-label', text: label }),
+      el('span', { className: 'detail-value' + (extraValueClass ? ' ' + extraValueClass : ''), text: value || '—' }),
+    ]);
+  }
+
+  function openOrderDetailsModal(order) {
+    if (!order) return;
+    const orderNum = order.orderNumber || order.id;
+    const phone = getOrderPhone(order);
+    const isPickup = String(order.deliveryMethod || '').toLowerCase() === 'pickup';
+    const currentStatus = String(order.status || 'pending').toLowerCase();
+    const items = Array.isArray(order.items) ? order.items : [];
+    const totalUnits = items.reduce((sum, it) => sum + Math.max(1, Number(it.quantity) || 1), 0);
+
+    const body = el('div');
+
+    // Header meta + copy button
+    body.appendChild(
+      el('div', { className: 'order-copy-row' }, [
+        el('div', {}, [
+          el('span', {
+            className: 'badge ' + orderStatusBadgeClass(currentStatus),
+            text: (I18N[lang].status && I18N[lang].status[currentStatus]) || currentStatus,
+          }),
+          el('div', { className: 'item-meta', style: 'margin-top:6px', text: `ID: ${order.id || '—'} · ${formatOrderDate(order.createdAt)}` }),
+        ]),
+        el('button', {
+          type: 'button',
+          className: 'btn btn-soft btn-sm',
+          text: t('copyBtn'),
+          onClick: async () => {
+            try {
+              await navigator.clipboard.writeText(String(orderNum));
+              showToast(t('copiedToast'));
+            } catch {
+              showToast(String(orderNum));
+            }
+          },
+        }),
+      ])
+    );
+
+    // Recipient block
+    const recipientNodes = [
+      el('h4', { className: 'detail-section-title', text: t('recipientLabel') }),
+      buildDetailRow(t('fullNameLabel'), order.customerName || '—'),
+      buildDetailRow(t('phoneLabel'), phone || '—'),
+      buildDetailRow('User ID', order.userId || '—'),
+    ];
+    if (phone) {
+      const dialDigits = phone.replace(/[^+0-9]/g, '');
+      recipientNodes.push(
+        el('a', {
+          href: 'tel:' + dialDigits,
+          className: 'btn btn-primary btn-sm phone-cta',
+          text: `${t('callPhone')}: ${phone}`,
+        })
+      );
+    }
+    body.appendChild(el('div', { className: 'detail-section' }, recipientNodes));
+
+    // Delivery & Payment block
+    const deliveryNodes = [
+      el('h4', { className: 'detail-section-title', text: t('deliveryLabel') }),
+      buildDetailRow(t('deliveryLabel'), isPickup ? t('pickupLabel') : t('courierLabel')),
+      buildDetailRow(t('cityLabel'), order.city || '—'),
+      buildDetailRow(t('addressLabel'), order.address || order.pickupStore || '—'),
+    ];
+    if (order.pickupStore) {
+      deliveryNodes.push(buildDetailRow(t('pickupStoreLabel'), order.pickupStore));
+    }
+    deliveryNodes.push(
+      buildDetailRow(t('paymentLabel'), getPaymentLabel(order.paymentMethod)),
+      buildDetailRow(t('paymentStatusLabel'), order.paymentStatus || 'pending')
+    );
+    if (order.comment) {
+      deliveryNodes.push(buildDetailRow(t('commentLabel'), order.comment));
+    }
+    if (order.updatedAt) {
+      deliveryNodes.push(buildDetailRow(t('updatedAtLabel'), formatOrderDate(order.updatedAt)));
+    }
+    body.appendChild(el('div', { className: 'detail-section' }, deliveryNodes));
+
+    // Items list with product images
+    body.appendChild(
+      el('h4', {
+        className: 'detail-section-title',
+        style: 'margin:14px 0 8px',
+        text: `${t('itemsTitle')} (${totalUnits} ${t('itemsCountSuffix')})`,
+      })
+    );
+    if (items.length === 0) {
+      body.appendChild(el('div', { className: 'item-meta', style: 'margin-bottom:12px', text: '—' }));
+    } else {
+      const itemsList = el('div', { className: 'order-item-list' });
+      items.forEach((item) => {
+        const name = lang === 'uz' ? (item.nameUz || item.nameRu || item.productId || '—') : (item.nameRu || item.nameUz || item.productId || '—');
+        const unitPrice = getItemUnitPrice(item);
+        const qty = Math.max(1, Number(item.quantity) || 1);
+        const metaParts = [];
+        if (item.brand) metaParts.push(item.brand);
+        metaParts.push(`${formatUzs(unitPrice)} × ${qty}`);
+        itemsList.appendChild(
+          el('div', { className: 'order-item-row' }, [
+            buildOrderItemThumb(item, 'order-item-thumb'),
+            el('div', { className: 'order-item-info' }, [
+              el('div', { className: 'order-item-name', text: name }),
+              el('div', { className: 'order-item-meta', text: metaParts.join(' · ') }),
+            ]),
+            el('div', { className: 'order-item-sum', text: formatUzs(unitPrice * qty) }),
+          ])
+        );
+      });
+      body.appendChild(itemsList);
+    }
+
+    // Financial totals breakdown
+    const deliveryFee = Number(order.deliveryFeeUzs) || 0;
+    const subtotalVal = Number(order.subtotalUzs) || items.reduce((s, it) => s + getItemUnitPrice(it) * Math.max(1, Number(it.quantity) || 1), 0);
+    body.appendChild(
+      el('div', { className: 'detail-section detail-section-highlight' }, [
+        buildDetailRow(t('subtotalLabel'), formatUzs(subtotalVal)),
+        buildDetailRow(t('deliveryFeeLabel'), deliveryFee <= 0 ? t('freeLabel') : formatUzs(deliveryFee)),
+        buildDetailRow(t('totalLabel'), formatUzs(order.totalUzs), 'detail-value-total'),
+      ])
+    );
+
+    // Inline status selector inside modal
+    body.appendChild(el('h4', { className: 'detail-section-title', style: 'margin:14px 0 8px', text: t('statusLabel') }));
+    body.appendChild(
+      el('div', { className: 'chip-row', style: 'margin-top:0' }, ORDER_STATUSES.map((st) =>
+        el('button', {
+          type: 'button',
+          className: 'chip-btn ' + (currentStatus === st ? 'active' : ''),
+          text: I18N[lang].status[st] || st,
+          onClick: () => {
+            if (currentStatus === st) return;
+            updateOrderStatus(order.id, st, (updatedOrder) => {
+              if (updatedOrder) openOrderDetailsModal(updatedOrder);
+            });
+          },
+        })
+      ))
+    );
+
+    openModal(`${t('orderWord')} ${orderNum}`, body);
+  }
+
   function renderOrders() {
     const root = document.getElementById('tab-orders');
     clearNode(root);
@@ -891,36 +1178,64 @@
 
     list.forEach((o) => {
       const currentStatus = String(o.status || 'pending').toLowerCase();
+      const phone = getOrderPhone(o);
+      const items = Array.isArray(o.items) ? o.items : [];
+      const totalUnits = items.reduce((sum, it) => sum + Math.max(1, Number(it.quantity) || 1), 0);
+
       const chips = el('div', { className: 'chip-row' }, ORDER_STATUSES.map((st) =>
         el('button', {
           type: 'button',
           className: 'chip-btn ' + (currentStatus === st ? 'active' : ''),
           text: I18N[lang].status[st] || st,
-          onClick: async () => {
-            const res = await apiFetch('/api/v1/admin/orders/' + encodeURIComponent(o.id) + '/status', {
-              method: 'PATCH',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ status: st }),
-            });
-            if (res.ok) {
-              showToast(t('savedToast'));
-              loadDashboard();
-            } else showToast(res.data.error || 'Error');
+          onClick: (e) => {
+            e.stopPropagation();
+            if (currentStatus === st) return;
+            updateOrderStatus(o.id, st);
           },
         })
       ));
 
+      const thumbsStrip = items.length > 0
+        ? el('div', { className: 'order-summary-strip' }, [
+            ...items.slice(0, 5).map((item) => buildOrderItemThumb(item, 'order-mini-thumb')),
+            items.length > 5 ? el('span', { className: 'item-meta', text: `+${items.length - 5}` }) : null,
+          ])
+        : null;
+
       root.appendChild(
-        el('div', { className: 'card' }, [
+        el('div', {
+          className: 'card order-card-clickable',
+          role: 'button',
+          tabindex: '0',
+          onClick: () => openOrderDetailsModal(o),
+          onKeydown: (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              openOrderDetailsModal(o);
+            }
+          },
+        }, [
           el('div', { className: 'row-between' }, [
             el('div', {}, [
               el('strong', { text: o.orderNumber || o.id }),
-              el('div', { className: 'item-meta', text: `${o.customerName || '—'} · ${o.phone || '—'}` }),
+              el('div', { className: 'item-meta', text: `${o.customerName || '—'} · ${phone || '—'}` }),
+              el('div', { className: 'item-meta', text: formatOrderDate(o.createdAt) }),
             ]),
-            el('div', { className: 'price-now', text: formatUzs(o.totalUzs) }),
+            el('div', { style: 'text-align:right' }, [
+              el('span', {
+                className: 'badge ' + orderStatusBadgeClass(currentStatus),
+                text: I18N[lang].status[currentStatus] || currentStatus,
+              }),
+              el('div', { className: 'price-now', style: 'margin-top:6px', text: formatUzs(o.totalUzs) }),
+            ]),
           ]),
-          el('div', { className: 'item-meta', text: `${o.city || ''} ${o.address ? '· ' + o.address : ''}` }),
+          el('div', { className: 'item-meta', style: 'margin-top:6px', text: [o.city, o.address || o.pickupStore].filter(Boolean).join(' · ') }),
+          thumbsStrip,
           chips,
+          el('div', { className: 'order-card-footer' }, [
+            el('span', { className: 'item-meta', style: 'margin:0', text: `${t('itemsTitle')}: ${totalUnits} ${t('itemsCountSuffix')}` }),
+            el('span', { className: 'order-details-link', text: t('openDetails') }),
+          ]),
         ])
       );
     });

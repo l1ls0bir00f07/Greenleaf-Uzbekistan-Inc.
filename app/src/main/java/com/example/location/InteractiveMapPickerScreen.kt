@@ -633,17 +633,6 @@ fun InteractiveMapPickerScreen(
                             )
                         }
                     }
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer
-                    ) {
-                        Text(
-                            text = if (canUseYandexNative) "Yandex MapKit" else strings.mapOsmModeChip,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
                 }
 
                 if (!locationNotice.isNullOrBlank()) {

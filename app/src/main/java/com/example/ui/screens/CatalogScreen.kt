@@ -17,6 +17,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -39,6 +40,7 @@ import com.example.ui.components.LiquidBackdropState
 import com.example.ui.components.LocalLiquidBackdrop
 import com.example.ui.components.ObserveScrollForBackdrop
 import com.example.ui.components.ProductCardActions
+import com.example.ui.components.TavenPullToRefreshIndicator
 import com.example.ui.components.liquidBackdropSource
 import com.example.ui.components.rememberLiquidBackdropState
 import com.example.ui.i18n.AppStrings
@@ -136,9 +138,19 @@ fun CatalogScreen(
     val hasActiveStrip = filterState.selectedBrand != null || activeFilterCount > 0
     val topHeaderPadding = if (hasActiveStrip) 200.dp else 142.dp
 
+    val pullRefreshState = rememberPullToRefreshState()
     PullToRefreshBox(
+        state = pullRefreshState,
         isRefreshing = isRefreshing,
         onRefresh = onRefresh,
+        indicator = {
+            TavenPullToRefreshIndicator(
+                state = pullRefreshState,
+                isRefreshing = isRefreshing,
+                topOffset = 92.dp,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
+        },
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)

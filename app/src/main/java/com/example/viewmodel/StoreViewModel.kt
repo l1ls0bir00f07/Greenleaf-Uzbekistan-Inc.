@@ -295,6 +295,23 @@ class StoreViewModel(
         .map { list -> list.filter { it.userId == currentUserId } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), emptyList())
 
+    private val _dismissedReviewOrderIds = MutableStateFlow<Set<String>>(emptySet())
+    val dismissedReviewOrderIds: StateFlow<Set<String>> = _dismissedReviewOrderIds.asStateFlow()
+
+    val pendingReviewOrder: StateFlow<OrderRecord?> = combine(
+        myOrders,
+        myReviews,
+        _dismissedReviewOrderIds
+    ) { orders, reviews, dismissed ->
+        val reviewedIds = reviews.map { it.productId }.toSet()
+        orders.firstOrNull { order ->
+            order.id.isNotBlank() &&
+                order.statusEnum == OrderStatus.DELIVERED &&
+                !dismissed.contains(order.id) &&
+                order.items.any { it.productId.isNotBlank() && !reviewedIds.contains(it.productId) }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), null)
+
     val ratingStatsByProduct: StateFlow<Map<String, ProductRatingStats>> = allReviews
         .map { list ->
             list.groupBy { it.productId }
@@ -695,6 +712,9 @@ class StoreViewModel(
             _localAvatarPath.value = snap.localAvatarPath
             _localBirthDate.value = snap.localBirthDate
             _localGenderCode.value = snap.localGenderCode
+        }
+        if (snap.dismissedReviewOrdersUid == currentUserId) {
+            _dismissedReviewOrderIds.value = snap.dismissedReviewOrderIds
         }
         if (!deletionRestoreHandled &&
             snap.deletionScheduledUid == currentUserId &&
@@ -1295,6 +1315,17 @@ class StoreViewModel(
                 if (!successMsg.isNullOrBlank()) _snackbarMessage.value = successMsg
             } else {
                 _snackbarMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Review delete error"
+            }
+        }
+    }
+
+    fun dismissOrderReviewPrompt(orderId: String) {
+        if (orderId.isBlank()) return
+        val updated = (_dismissedReviewOrderIds.value + orderId)
+        _dismissedReviewOrderIds.value = updated
+        if (prefsStore != null) {
+            viewModelScope.launch {
+                prefsStore.saveDismissedReviewOrderIds(currentUserId, updated)
             }
         }
     }

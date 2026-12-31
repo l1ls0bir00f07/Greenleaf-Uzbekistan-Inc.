@@ -67,6 +67,9 @@ import com.example.data.ProductItem
 import com.example.data.ProductRatingStats
 import com.example.data.ProductReview
 import com.example.ui.components.LiquidGlassSurface
+import com.example.ui.components.ModernRatingSummaryCard
+import com.example.ui.components.ModernReviewCard
+import com.example.ui.components.ModernReviewComposerSheet
 import com.example.ui.components.ObserveScrollForBackdrop
 import com.example.ui.components.ProductCard
 import com.example.ui.components.ProductQuantityControl
@@ -434,86 +437,47 @@ fun ProductDetailScreen(
                         }
                     }
 
+                    ModernRatingSummaryCard(
+                        stats = effectiveStats,
+                        reviews = reviews,
+                        strings = strings
+                    )
+
                     if (reviews.isEmpty()) {
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(18.dp),
                             color = TavenSurfaceSoft,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                text = strings.noReviewsYet,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TavenMutedText,
-                                modifier = Modifier.padding(16.dp)
-                            )
+                            Column(
+                                modifier = Modifier.padding(20.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.RateReview,
+                                    contentDescription = null,
+                                    tint = TavenForestGreen,
+                                    modifier = Modifier.size(30.dp)
+                                )
+                                Text(
+                                    text = strings.noReviewsYet,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TavenMutedText
+                                )
+                            }
                         }
                     } else {
                         reviews.forEach { rev ->
                             val isOwn = currentUserId.isNotBlank() && rev.userId == currentUserId
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = TavenSurfaceSoft,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("review_item_${rev.id}")
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = rev.authorName.ifBlank { "TAVEN" },
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                            ) {
-                                                repeat(5) { idx ->
-                                                    Icon(
-                                                        imageVector = if (idx < rev.rating) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                                                        contentDescription = null,
-                                                        tint = if (idx < rev.rating) TavenStarAmber else TavenMutedText.copy(alpha = 0.45f),
-                                                        modifier = Modifier.size(15.dp)
-                                                    )
-                                                }
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text(
-                                                    text = formatTimestamp(rev.createdAt),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = TavenMutedText
-                                                )
-                                            }
-                                        }
-                                        if (isOwn && rev.id.isNotBlank()) {
-                                            IconButton(
-                                                onClick = { onDeleteReview(rev.id) },
-                                                modifier = Modifier.testTag("delete_review_${rev.id}")
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.DeleteOutline,
-                                                    contentDescription = strings.deleteReviewBtn,
-                                                    tint = MaterialTheme.colorScheme.error
-                                                )
-                                            }
-                                        }
-                                    }
-                                    if (rev.comment.isNotBlank()) {
-                                        Text(
-                                            text = rev.comment,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
-                                }
-                            }
+                            ModernReviewCard(
+                                review = rev,
+                                isOwn = isOwn,
+                                strings = strings,
+                                onDelete = if (isOwn && rev.id.isNotBlank()) {
+                                    { onDeleteReview(rev.id) }
+                                } else null
+                            )
                         }
                     }
                 }
@@ -699,82 +663,18 @@ fun ProductDetailScreen(
     }
 
     if (showReviewDialog) {
-        var selectedRating by remember(myExistingReview) { mutableIntStateOf(myExistingReview?.rating ?: 5) }
-        var commentText by remember(myExistingReview) { mutableStateOf(myExistingReview?.comment ?: "") }
-        var isSubmitting by remember { mutableStateOf(false) }
-
-        AlertDialog(
-            onDismissRequest = { if (!isSubmitting) showReviewDialog = false },
-            containerColor = TavenWhite,
-            title = {
-                Text(if (myExistingReview != null) strings.editReviewBtn else strings.leaveReviewBtn)
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = strings.reviewRatingLabel,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = TavenMutedText
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        for (star in 1..5) {
-                            IconButton(
-                                onClick = { selectedRating = star },
-                                modifier = Modifier.testTag("review_star_$star")
-                            ) {
-                                Icon(
-                                    imageVector = if (star <= selectedRating) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                                    contentDescription = "$star",
-                                    tint = if (star <= selectedRating) TavenStarAmber else TavenMutedText.copy(alpha = 0.5f),
-                                    modifier = Modifier.size(32.dp)
-                                )
-                            }
-                        }
-                    }
-                    OutlinedTextField(
-                        value = commentText,
-                        onValueChange = { if (it.length <= 1000) commentText = it },
-                        placeholder = { Text(strings.reviewPlaceholder) },
-                        minLines = 3,
-                        maxLines = 5,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("review_comment_input")
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        isSubmitting = true
-                        onSubmitReview(selectedRating, commentText) { ok ->
-                            isSubmitting = false
-                            if (ok) showReviewDialog = false
-                        }
-                    },
-                    enabled = !isSubmitting,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = TavenForestGreen,
-                        contentColor = TavenWhite
-                    ),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("submit_review_button")
-                ) {
-                    Text(strings.submitReviewBtn)
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showReviewDialog = false },
-                    enabled = !isSubmitting,
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    Text(strings.cancel)
-                }
+        ModernReviewComposerSheet(
+            productTitle = product.localizedName(lang),
+            productBrand = product.brand,
+            productImageKey = product.imageKey,
+            productImageUrl = product.imageUrl,
+            initialRating = myExistingReview?.rating ?: 5,
+            initialComment = myExistingReview?.comment ?: "",
+            isEditing = myExistingReview != null,
+            strings = strings,
+            onDismiss = { showReviewDialog = false },
+            onSubmit = { rating, comment, onDone ->
+                onSubmitReview(rating, comment, onDone)
             }
         )
     }
