@@ -7,6 +7,7 @@ import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.ServerTimestamp
 
+@Immutable
 sealed interface UiState<out T> {
     data object Loading : UiState<Nothing>
     data class Success<T>(val data: T) : UiState<T>
@@ -97,6 +98,28 @@ enum class FeaturedTag(val code: String) {
     companion object {
         fun fromCode(raw: String?): FeaturedTag =
             entries.firstOrNull { it.code.equals(raw, ignoreCase = true) } ?: NONE
+    }
+}
+
+enum class HomeBannerKind(val code: String) {
+    HERO("hero"),
+    ANNOUNCEMENT("announcement");
+
+    companion object {
+        fun fromCode(raw: String?): HomeBannerKind =
+            entries.firstOrNull { it.code.equals(raw, ignoreCase = true) } ?: HERO
+    }
+}
+
+enum class HomeBannerTargetType(val code: String) {
+    CATALOG("catalog"),
+    CATEGORY("category"),
+    BRAND("brand"),
+    PRODUCT("product");
+
+    companion object {
+        fun fromCode(raw: String?): HomeBannerTargetType =
+            entries.firstOrNull { it.code.equals(raw, ignoreCase = true) } ?: CATALOG
     }
 }
 
@@ -342,6 +365,7 @@ data class CartSummary(
     val totalUzs: Long = 0L
 )
 
+@Immutable
 @Keep
 @IgnoreExtraProperties
 data class FavoriteItem(
@@ -350,6 +374,7 @@ data class FavoriteItem(
     @ServerTimestamp val createdAt: Timestamp? = null
 )
 
+@Immutable
 @Keep
 @IgnoreExtraProperties
 data class OrderLineItem(
@@ -377,6 +402,7 @@ data class OrderLineItem(
     ).filterValues { it != null } as Map<String, Any>
 }
 
+@Immutable
 @Keep
 @IgnoreExtraProperties
 data class OrderRecord(
@@ -404,6 +430,7 @@ data class OrderRecord(
         get() = OrderStatus.fromCode(status)
 }
 
+@Immutable
 @Keep
 @IgnoreExtraProperties
 data class NotificationItem(
@@ -426,3 +453,69 @@ data class NotificationItem(
     fun localizedBody(lang: AppLanguage): String =
         if (lang == AppLanguage.UZ) bodyUz.ifBlank { bodyRu } else bodyRu.ifBlank { bodyUz }
 }
+
+@Immutable
+@Keep
+@IgnoreExtraProperties
+data class HomeBannerItem(
+    @DocumentId val id: String = "",
+    val kind: String = HomeBannerKind.HERO.code,
+    val titleRu: String = "",
+    val titleUz: String = "",
+    val subtitleRu: String = "",
+    val subtitleUz: String = "",
+    val ctaLabelRu: String = "",
+    val ctaLabelUz: String = "",
+    val imageKey: String = "img_hero_botanical",
+    val imageUrl: String? = null,
+    val targetType: String = HomeBannerTargetType.CATALOG.code,
+    val targetValue: String = "",
+    val sortOrder: Long = 0L,
+    val active: Boolean = true,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    val kindEnum: HomeBannerKind
+        get() = HomeBannerKind.fromCode(kind)
+
+    val targetTypeEnum: HomeBannerTargetType
+        get() = HomeBannerTargetType.fromCode(targetType)
+
+    fun localizedTitle(lang: AppLanguage): String =
+        if (lang == AppLanguage.UZ) titleUz.ifBlank { titleRu } else titleRu.ifBlank { titleUz }
+
+    fun localizedSubtitle(lang: AppLanguage): String =
+        if (lang == AppLanguage.UZ) subtitleUz.ifBlank { subtitleRu } else subtitleRu.ifBlank { subtitleUz }
+
+    fun localizedCta(lang: AppLanguage): String =
+        if (lang == AppLanguage.UZ) ctaLabelUz.ifBlank { ctaLabelRu } else ctaLabelRu.ifBlank { ctaLabelUz }
+}
+
+@Immutable
+@Keep
+@IgnoreExtraProperties
+data class ProductReview(
+    @DocumentId val id: String = "",
+    val productId: String = "",
+    val productNameRu: String = "",
+    val productNameUz: String = "",
+    val userId: String = "",
+    val authorName: String = "",
+    val rating: Int = 5,
+    val comment: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun localizedProductName(lang: AppLanguage): String =
+        if (lang == AppLanguage.UZ) productNameUz.ifBlank { productNameRu } else productNameRu.ifBlank { productNameUz }
+}
+
+@Immutable
+data class ProductRatingStats(
+    val average: Double = 0.0,
+    val count: Int = 0
+) {
+    val formattedAverage: String
+        get() = if (count <= 0) "" else String.format(java.util.Locale.US, "%.1f", average)
+}
+

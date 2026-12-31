@@ -1,0 +1,211 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized administrator role registry document",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "grantedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Must be FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "email", "grantedBy", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated Greenleaf customer or admin profile",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "fullName": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "city": { "type": "string" },
+        "address": { "type": "string" },
+        "savedAddresses": { "type": "array" },
+        "savedAddressEntries": { "type": "array" },
+        "language": { "type": "string", "enum": ["ru", "uz"] },
+        "darkMode": { "type": "string", "enum": ["system", "light", "dark"] },
+        "role": { "type": "string", "enum": ["customer", "admin", "super_admin"] },
+        "ordersCount": { "type": "integer" },
+        "totalSpentUzs": { "type": "integer" },
+        "acceptedTerms": { "type": "boolean" },
+        "acceptedTermsVersion": { "type": "string" },
+        "acceptedTermsAt": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Must be FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Must be FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "fullName", "email", "phone", "city", "address", "savedAddresses", "language", "darkMode", "role", "ordersCount", "totalSpentUzs", "acceptedTerms", "createdAt", "updatedAt"]
+    },
+    "CartItem": {
+      "title": "CartItem",
+      "description": "Item inside a customer's shopping cart",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string" },
+        "nameRu": { "type": "string" },
+        "nameUz": { "type": "string" },
+        "brand": { "type": "string" },
+        "priceUzs": { "type": "integer" },
+        "originalPriceUzs": { "type": "integer" },
+        "quantity": { "type": "integer" },
+        "imageKey": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "nameRu", "nameUz", "brand", "priceUzs", "originalPriceUzs", "quantity", "imageKey", "createdAt", "updatedAt"]
+    },
+    "FavoriteItem": {
+      "title": "FavoriteItem",
+      "description": "Saved wishlist product reference",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "createdAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "Order status update notification for customer",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "orderId": { "type": "string" },
+        "orderNumber": { "type": "string" },
+        "titleRu": { "type": "string" },
+        "titleUz": { "type": "string" },
+        "bodyRu": { "type": "string" },
+        "bodyUz": { "type": "string" },
+        "status": { "type": "string" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "orderId", "orderNumber", "titleRu", "titleUz", "bodyRu", "bodyUz", "status", "read", "createdAt", "updatedAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Storefront product category",
+      "type": "object",
+      "properties": {
+        "nameRu": { "type": "string" },
+        "nameUz": { "type": "string" },
+        "subtitleRu": { "type": "string" },
+        "subtitleUz": { "type": "string" },
+        "imageKey": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nameRu", "nameUz", "subtitleRu", "subtitleUz", "imageKey", "sortOrder", "active", "createdAt", "updatedAt"]
+    },
+    "Brand": {
+      "title": "Brand",
+      "description": "Manageable Greenleaf brand series",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "taglineRu": { "type": "string" },
+        "taglineUz": { "type": "string" },
+        "active": { "type": "boolean" },
+        "sortOrder": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "taglineRu", "taglineUz", "active", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Catalog product with specifications, stock, and pricing in UZS",
+      "type": "object",
+      "properties": {
+        "nameRu": { "type": "string" },
+        "nameUz": { "type": "string" },
+        "brand": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "descriptionRu": { "type": "string" },
+        "descriptionUz": { "type": "string" },
+        "priceUzs": { "type": "integer" },
+        "originalPriceUzs": { "type": "integer" },
+        "stock": { "type": "integer" },
+        "popularity": { "type": "integer" },
+        "imageKey": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "specs": { "type": "array" },
+        "featuredTag": { "type": "string", "enum": ["bestseller", "new", "special", "recommended", "none"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nameRu", "nameUz", "brand", "categoryId", "descriptionRu", "descriptionUz", "priceUzs", "originalPriceUzs", "stock", "popularity", "imageKey", "specs", "featuredTag", "active", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer checkout order with status lifecycle",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "orderNumber": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "city": { "type": "string" },
+        "address": { "type": "string" },
+        "deliveryMethod": { "type": "string", "enum": ["delivery", "pickup"] },
+        "pickupStore": { "type": "string" },
+        "paymentMethod": { "type": "string", "enum": ["cash", "card", "online_placeholder"] },
+        "paymentStatus": { "type": "string", "enum": ["pending", "authorized_demo", "paid"] },
+        "comment": { "type": "string" },
+        "items": { "type": "array" },
+        "subtotalUzs": { "type": "integer" },
+        "deliveryFeeUzs": { "type": "integer" },
+        "totalUzs": { "type": "integer" },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "processing", "shipped", "delivered", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "orderNumber", "customerName", "customerPhone", "city", "address", "deliveryMethod", "pickupStore", "paymentMethod", "paymentStatus", "comment", "items", "subtotalUzs", "deliveryFeeUzs", "totalUzs", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Role-based access control list for store administrators"
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Customer profiles and preferences"
+    },
+    "/users/{userId}/cart/{cartItemId}": {
+      "schema": { "$ref": "#/entities/CartItem" },
+      "description": "Persistent shopping cart items per user"
+    },
+    "/users/{userId}/favorites/{productId}": {
+      "schema": { "$ref": "#/entities/FavoriteItem" },
+      "description": "User wishlist product IDs"
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "Order status notifications for user"
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Manageable store product categories"
+    },
+    "/brands/{brandId}": {
+      "schema": { "$ref": "#/entities/Brand" },
+      "description": "Manageable Greenleaf brands"
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Storefront products with inventory and specifications"
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer orders and statuses"
+    }
+  }
+}

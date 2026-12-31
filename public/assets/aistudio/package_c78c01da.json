@@ -1,0 +1,15 @@
+{
+  "name": "greenleaf-backend-proxy",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hardened backend geocoding proxy for GREENLEAF Uzbekistan mobile client",
+  "type": "module",
+  "main": "server.js",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test server.test.js"
+  }
+}

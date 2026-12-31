@@ -19,11 +19,11 @@ object GreenleafSeedData {
     )
 
     val pickupStores = listOf(
-        "Greenleaf Flagship — Ташкент, пр. Амира Темура 88",
-        "Greenleaf Чиланзар — Ташкент, ул. Бунёдкор 15",
-        "Greenleaf Самарканд — ул. Мирзо Улугбека 42",
-        "Greenleaf Бухара — ул. Бахоуддина Накшбанда 19",
-        "Greenleaf Фергана — ул. Ал-Фаргоний 12"
+        "TAVEN Flagship — Ташкент, пр. Амира Темура 88",
+        "TAVEN Чиланзар — Ташкент, ул. Бунёдкор 15",
+        "TAVEN Самарканд — ул. Мирзо Улугбека 42",
+        "TAVEN Бухара — ул. Бахоуддина Накшбанда 19",
+        "TAVEN Фергана — ул. Ал-Фаргоний 12"
     )
 
     val categories: List<CategoryItem> = listOf(
@@ -496,6 +496,39 @@ object GreenleafSeedData {
                 "Длина / Uzunligi: 30 см"
             ),
             featuredTag = "new",
+            active = true
+        )
+    )
+
+    val homeBanners: List<HomeBannerItem> = listOf(
+        HomeBannerItem(
+            id = "banner_hero_botanical",
+            kind = HomeBannerKind.HERO.code,
+            titleRu = "Природа в каждой детали",
+            titleUz = "Har bir detalda tabiat",
+            subtitleRu = "Откройте повседневные средства для красоты, здоровья и дома.",
+            subtitleUz = "Go'zallik, salomatlik va uy uchun kundalik vositalarni kashf eting.",
+            ctaLabelRu = "Перейти в каталог",
+            ctaLabelUz = "Xarid qilish",
+            imageKey = "img_hero_botanical",
+            targetType = HomeBannerTargetType.CATALOG.code,
+            targetValue = "",
+            sortOrder = 1L,
+            active = true
+        ),
+        HomeBannerItem(
+            id = "banner_hero_wellness",
+            kind = HomeBannerKind.HERO.code,
+            titleRu = "Забота о доме и семье",
+            titleUz = "Uy va oila g'amxo'rligi",
+            subtitleRu = "Эко-формулы iLIFE, натуральные чаи NILRICH и уход CARICH.",
+            subtitleUz = "iLIFE eko-formulalari, NILRICH tabiiy choylari va CARICH parvarishi.",
+            ctaLabelRu = "Перейти в каталог",
+            ctaLabelUz = "Xarid qilish",
+            imageKey = "img_cat_home_wellness",
+            targetType = HomeBannerTargetType.CATALOG.code,
+            targetValue = "",
+            sortOrder = 2L,
             active = true
         )
     )

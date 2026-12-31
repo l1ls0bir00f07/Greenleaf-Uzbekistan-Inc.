@@ -1,6 +1,7 @@
 package com.example.location
 
 import android.Manifest
+import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -162,7 +163,11 @@ fun InteractiveMapPickerScreen(
     var osmTilesFailed by remember { mutableStateOf(false) }
 
     var selectedCity by remember { mutableStateOf(startCity) }
-    var streetAddress by remember { mutableStateOf(initialAddress?.fullAddress ?: "") }
+    var streetAddress by remember {
+        mutableStateOf(
+            initialAddress?.fullAddress?.let { stripPlusCodesAndCountry(it, startCity) }.orEmpty()
+        )
+    }
     var userEditedStreet by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf(initialAddress?.details ?: "") }
     var labelType by remember { mutableStateOf(AddressLabel.fromCode(initialAddress?.labelType)) }
@@ -191,7 +196,7 @@ fun InteractiveMapPickerScreen(
         programmaticCameraVersion++
     }
 
-    fun triggerLocateMe() {
+    fun fetchLocationNow() {
         isLocatingUser = true
         locationNotice = null
         scope.launch {
@@ -205,6 +210,31 @@ fun InteractiveMapPickerScreen(
                 moveCameraProgrammatically(pt, 16.0f)
             }.onFailure {
                 locationNotice = strings.locationUnavailableFallback
+            }
+        }
+    }
+
+    val locationSettingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            fetchLocationNow()
+        } else {
+            locationNotice = strings.locationUnavailableFallback
+        }
+    }
+
+    fun triggerLocateMe() {
+        isLocatingUser = true
+        locationNotice = null
+        scope.launch {
+            when (val check = LocationFetcher.checkLocationSettings(context)) {
+                is LocationSettingsCheckResult.Enabled -> fetchLocationNow()
+                is LocationSettingsCheckResult.ResolutionRequired -> {
+                    isLocatingUser = false
+                    locationSettingsLauncher.launch(check.intentSenderRequest)
+                }
+                is LocationSettingsCheckResult.Unavailable -> fetchLocationNow()
             }
         }
     }
@@ -234,7 +264,7 @@ fun InteractiveMapPickerScreen(
     LaunchedEffect(mapCenter, isDraggingMap) {
         if (isDraggingMap) return@LaunchedEffect
         val targetForLookup = mapCenter
-        delay(280L)
+        delay(500L)
         isResolvingAddress = true
         val (resolvedCity, resolvedStreet) = geoResolver.reverseGeocode(targetForLookup, lang)
         // Only apply if user hasn't started moving the pin elsewhere during async lookup
@@ -254,7 +284,7 @@ fun InteractiveMapPickerScreen(
             suggestions = emptyList()
             return@LaunchedEffect
         }
-        delay(220L)
+        delay(350L)
         suggestions = geoResolver.forwardGeocode(searchQuery, selectedCity, lang)
     }
 
@@ -688,9 +718,8 @@ fun InteractiveMapPickerScreen(
                     onClick = {
                         // Lock saved coordinates strictly to the authoritative center pin location
                         val confirmedCoords = mapCenter
-                        val safeStreet = streetAddress.trim().ifBlank {
-                            "$selectedCity (${confirmedCoords.formattedCoords()})"
-                        }
+                        val safeStreet = stripPlusCodesAndCountry(streetAddress, selectedCity)
+                            .ifBlank { selectedCity }
                         onConfirmAddress(
                             SavedAddress(
                                 id = initialAddress?.id.orEmpty(),

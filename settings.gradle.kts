@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Greenleaf UZ"
+rootProject.name = "TAVEN"
 
 include(":app")

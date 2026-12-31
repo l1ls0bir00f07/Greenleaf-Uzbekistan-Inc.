@@ -9,94 +9,200 @@ import com.example.data.PaymentMethod
 
 @Immutable
 class AppStrings(val lang: AppLanguage) {
+    companion object {
+        private val RU = AppStrings(AppLanguage.RU)
+        private val UZ = AppStrings(AppLanguage.UZ)
+
+        fun forLanguage(lang: AppLanguage): AppStrings =
+            if (lang == AppLanguage.UZ) UZ else RU
+    }
+
     private fun t(ru: String, uz: String): String = if (lang == AppLanguage.UZ) uz else ru
 
-    // Brand & Auth
-    val brandName = "GREENLEAF"
-    val brandSubtitle = t("Узбекистан • Современная ботаника", "O'zbekiston • Zamonaviy botanika")
-    val authHeadline = t("Природа в каждой детали", "Har bir detalda tabiat")
+    // Brand & Auth (clean minimal copy)
+    val brandName = "TAVEN"
+    val brandSubtitle = t("Маркетплейс", "Marketpleys")
+    val authHeadline = t("Добро пожаловать", "Xush kelibsiz")
     val authSubheadline = t(
-        "Войдите, чтобы открыть каталог для красоты, здоровья и дома, сохранять избранное и отслеживать заказы.",
-        "Go'zallik, salomatlik va uy uchun katalogni ochish, sevimlilarni saqlash va buyurtmalarni kuzatish uchun kiring."
+        "Выберите способ входа",
+        "Kirish usulini tanlang"
     )
-    val signInGoogle = t("Войти через Google", "Google orqali kirish")
-    val authSigningIn = t("Выполняем вход...", "Kirish amalga oshirilmoqda...")
+    val signInGoogle = t("Продолжить с Gmail", "Gmail bilan kirish")
+    val signInEmail = t("Продолжить с Email", "Email bilan kirish")
+    val signInTelegram = t("Продолжить с Telegram", "Telegram bilan kirish")
+    val continueAsGuest = t("Войти как гость", "Mehmon sifatida kirish")
+    val authRequiredForCartNote = t(
+        "Войдите, чтобы добавить товар в корзину. После входа вы вернётесь к этому товару.",
+        "Mahsulotni savatga qo'shish uchun tizimga kiring. Kirganingizdan so'ng shu mahsulotga qaytasiz."
+    )
+    val guestModeBadge = t("Гостевой режим", "Mehmon rejimi")
+    val guestProfileTitle = t("Гость TAVEN", "TAVEN mehmoni")
+    val guestProfileSubtitle = t(
+        "Войдите, чтобы добавлять товары в корзину, сохранять избранное и оформлять заказы.",
+        "Savatga qo'shish, sevimlilarni saqlash va buyurtma berish uchun tizimga kiring."
+    )
+    val guestSignInCta = t("Войти или зарегистрироваться", "Kirish yoki ro'yxatdan o'tish")
+    val guestFavoritesSubtitle = t(
+        "Войдите в аккаунт, чтобы сохранять понравившиеся товары в избранное.",
+        "Yoqqan mahsulotlarni sevimlilarga saqlash uchun tizimga kiring."
+    )
+    val guestCartSubtitle = t(
+        "Войдите в аккаунт, чтобы добавлять товары в корзину и оформлять заказы.",
+        "Savatga mahsulot qo'shish va buyurtma berish uchun tizimga kiring."
+    )
+    val authSigningIn = t("Входим...", "Kirilmoqda...")
+    val emailAuthTitle = t("Вход по Email", "Email orqali kirish")
+    val emailSignInTab = t("Вход", "Kirish")
+    val emailSignUpTab = t("Регистрация", "Ro'yxatdan o'tish")
+    val emailNameLabel = t("Имя", "Ism")
+    val firstNameLabel = t("Имя", "Ism")
+    val lastNameLabel = t("Фамилия", "Familiya")
+    val nameSetupTitle = t("Как к вам обращаться?", "Ism va familiyangiz")
+    val nameSetupSubtitle = t(
+        "Укажите имя и фамилию для оформления заказов и доставки.",
+        "Buyurtma va yetkazib berish uchun ism va familiyangizni kiriting."
+    )
+    val nameRequiredError = t(
+        "Введите имя и фамилию (только буквы, минимум по 2 символа).",
+        "Ism va familiyangizni kiriting (faqat harflar, kamida 2 ta belgi)."
+    )
+    val nameSaveContinueBtn = t("Сохранить и продолжить", "Saqlash va davom etish")
+    val emailLabel = t("Email", "Email")
+    val passwordLabel = t("Пароль", "Parol")
+    val forgotPassword = t("Забыли пароль?", "Parolni unutdingizmi?")
+    val emailSignInSubmit = t("Войти", "Kirish")
+    val emailSignUpSubmit = t("Создать аккаунт", "Hisob yaratish")
+    val resetPasswordSent = t(
+        "Письмо для сброса отправлено на почту",
+        "Parolni tiklash havolasi pochtangizga yuborildi"
+    )
+    val emailInvalidError = t("Введите корректный email", "To'g'ri email kiriting")
+    val passwordShortError = t("Минимум 6 символов", "Kamida 6 ta belgi")
+    val emailInUseError = t("Этот email уже зарегистрирован", "Bu email allaqachon ro'yxatdan o'tgan")
+    val emailWrongCredsError = t("Неверный email или пароль", "Email yoki parol noto'g'ri")
+    val emailProviderDisabledError = t(
+        "Вход по Email пока не включён в Firebase",
+        "Email orqali kirish Firebase'da hali yoqilmagan"
+    )
+    val telegramFirstTitle = t("Обязательно через Telegram", "Telegram tasdig'i majburiy")
+    val telegramFirstBody = t(
+        "Сначала войдите через Gmail или Email — сразу после этого откроется наш бот Telegram для подтверждения номера +998.",
+        "Avval Gmail yoki Email orqali kiring — shundan so'ng +998 raqamini tasdiqlash uchun Telegram botimiz ochiladi."
+    )
     val authTermsNote = t(
-        "Ознакомьтесь и подтвердите согласие с Условиями использования и Политикой конфиденциальности (v${LegalMetadata.TERMS_VERSION}).",
-        "Foydalanish shartlari va Maxfiylik siyosati (v${LegalMetadata.TERMS_VERSION}) bilan tanishib, rozilik bildiring."
+        "Продолжая, вы принимаете условия сервиса.",
+        "Davom etish orqali foydalanish shartlarini qabul qilasiz."
     )
     val acceptTermsCheckbox = t(
-        "Я принимаю Условия использования и Политику конфиденциальности",
-        "Men Foydalanish shartlari va Maxfiylik siyosatini qabul qilaman"
+        "Принимаю условия и политику",
+        "Shartlar va maxfiylik siyosatini qabul qilaman"
     )
     val termsAcceptRequiredError = t(
-        "Пожалуйста, подтвердите согласие с Условиями использования и Политикой конфиденциальности перед входом.",
-        "Kirishdan oldin Foydalanish shartlari va Maxfiylik siyosatiga rozilik bildiring."
+        "Подтвердите согласие с правилами",
+        "Qoidalarga rozilik bildiring"
     )
     val termsUpdatedNoticeTitle = t(
-        "Обновлённые правила GREENLEAF",
-        "GREENLEAF yangilangan qoidalari"
+        "Обновлённые правила TAVEN",
+        "TAVEN yangilangan qoidalari"
     )
     val termsUpdatedNoticeBody = t(
-        "Мы обновили Условия использования и Политику конфиденциальности до версии ${LegalMetadata.TERMS_VERSION}. Пожалуйста, ознакомьтесь и подтвердите согласие.",
-        "Foydalanish shartlari va Maxfiylik siyosati ${LegalMetadata.TERMS_VERSION}-versiyagacha yangilandi. Iltimos, tanishib chiqing va tasdiqlang."
+        "Мы обновили Условия использования и Политику конфиденциальности до версии ${LegalMetadata.TERMS_VERSION}.",
+        "Foydalanish shartlari va Maxfiylik siyosati ${LegalMetadata.TERMS_VERSION}-versiyaga yangilandi."
     )
     val termsAcceptAndContinueBtn = t("Принять и продолжить", "Qabul qilish va davom etish")
     val termsVersionBadge = t(
-        "Версия ${LegalMetadata.TERMS_VERSION} • Обновлено ${LegalMetadata.LAST_UPDATED_ISO}",
-        "Versiya ${LegalMetadata.TERMS_VERSION} • Yangilangan ${LegalMetadata.LAST_UPDATED_ISO}"
+        "v${LegalMetadata.TERMS_VERSION} • ${LegalMetadata.LAST_UPDATED_ISO}",
+        "v${LegalMetadata.TERMS_VERSION} • ${LegalMetadata.LAST_UPDATED_ISO}"
     )
-    val authProvidersNote = t(
-        "Защищённая авторизация Google • Безопасность данных",
-        "Himoyalangan Google avtorizatsiyasi • Ma'lumotlar xavfsizligi"
-    )
-    val termsOfUse = t("Условия использования", "Foydalanish shartlari")
-    val privacyPolicy = t("Политика конфиденциальности", "Maxfiylik siyosati")
+    val authProvidersNote = t("TG обязателен", "TG majburiy")
+    val termsOfUse = t("Условия", "Shartlar")
+    val privacyPolicy = t("Конфиденциальность", "Maxfiylik")
 
-    // Mandatory Telegram Phone Verification
-    val phoneVerifyTitle = t("Подтверждение номера", "Telefon raqamini tasdiqlash")
+    // Mandatory Phone Verification (Telegram Bot)
+    val phoneVerifyTitle = t("Подтвердите номер", "Raqamni tasdiqlang")
     val phoneVerifySubtitle = t(
-        "Для защиты аккаунта и доставки заказов подтвердите узбекский номер через Telegram.",
-        "Hisobingizni himoyalash va yetkazib berish uchun O‘zbekiston raqamini Telegram orqali tasdiqlang."
+        "Один клик в Telegram-боте для +998.",
+        "+998 uchun Telegram-botda bir klik."
     )
     val phoneVerifySignedInAs = t("Вы вошли как:", "Siz tizimga kirdingiz:")
-    val phoneVerifyTelegramHint = t(
-        "Нажмите кнопку, отправьте боту свой контакт через кнопку Telegram и вернитесь в приложение. Номер подтверждается бесплатно.",
-        "Tugmani bosing, Telegram tugmasi orqali botga kontaktingizni yuboring va ilovaga qayting. Raqam bepul tasdiqlanadi."
+    val phoneVerifyInputLabel = t("Номер телефона (+998 XX XXX XX XX)", "Telefon raqami (+998 XX XXX XX XX)")
+    val phoneVerifyInvalidError = t(
+        "Введите корректный номер Узбекистана в формате +998 XX XXX XX XX.",
+        "O'zbekiston raqamini +998 XX XXX XX XX formatida to'g'ri kiriting."
     )
-    val phoneVerifyTelegramButton = t("Подтвердить через Telegram", "Telegram orqali tasdiqlash")
-    val phoneVerifyOpenTelegramButton = t("Открыть Telegram", "Telegram'ni ochish")
-    val phoneVerifyStarting = t("Открываем Telegram...", "Telegram ochilmoqda...")
-    val phoneVerifyWaiting = t(
-        "Ожидаем подтверждение. Статус проверяется автоматически.",
-        "Tasdiqlash kutilmoqda. Holat avtomatik tekshiriladi."
+    val verifyViaTelegramBtn = t("Подтвердить через Telegram", "Telegram orqali tasdiqlash")
+    val startingTelegramVerify = t("Создаём сессию...", "Sessiya yaratilmoqda...")
+    val telegramWaitingTitle = t("Ждём подтверждение", "Tasdiqlash kutilmoqda")
+    val telegramWaitingHint = t(
+        "Нажмите Start в боте и поделитесь номером.",
+        "Botda Start bosing va raqamingizni ulashing."
     )
-    val phoneVerifyConfirmedButton = t("Я подтвердил", "Tasdiqladim")
-    val phoneVerifyExpired = t(
-        "Сессия истекла. Нажмите кнопку, чтобы начать подтверждение заново.",
-        "Sessiya muddati tugadi. Tasdiqlashni qayta boshlash uchun tugmani bosing."
+    val telegramOpenAgainBtn = t("Открыть Telegram", "Telegramni ochish")
+    val telegramRestartBtn = t("Начать заново", "Qaytadan")
+    val telegramFreeNote = t(
+        "Бесплатно • Без SMS • +998",
+        "Bepul • SMSsiz • +998"
     )
-    val phoneVerifyServiceError = t(
-        "Не удалось связаться с сервисом подтверждения. Проверьте подключение и попробуйте ещё раз.",
-        "Tasdiqlash xizmatiga ulanib bo‘lmadi. Internetni tekshirib, qayta urinib ko‘ring."
+    val telegramColdStartHint = t(
+        "Первый запуск сервера может занять до 30–50 секунд.",
+        "Serverning birinchi ishga tushishi 30–50 soniya olishi mumkin."
     )
-    val phoneVerifyOpenTelegramError = t(
-        "Не удалось открыть Telegram. Установите Telegram и попробуйте снова.",
-        "Telegram'ni ochib bo‘lmadi. Telegram ilovasini o‘rnating va qayta urinib ko‘ring."
+    val telegramSessionExpiredError = t(
+        "Сессия подтверждения истекла. Нажмите «Подтвердить через Telegram» ещё раз.",
+        "Tasdiqlash sessiyasi tugadi. «Telegram orqali tasdiqlash» tugmasini qayta bosing."
     )
+    val telegramUnavailableError = t(
+        "Сервис подтверждения временно недоступен. Попробуйте чуть позже.",
+        "Tasdiqlash xizmati vaqtincha mavjud emas. Birozdan keyin urinib ko'ring."
+    )
+    val telegramAuthError = t(
+        "Сессия входа устарела. Выйдите из аккаунта и войдите снова через Google.",
+        "Kirish sessiyasi eskirgan. Hisobdan chiqib, Google orqali qayta kiring."
+    )
+    val telegramRateLimitError = t(
+        "Слишком много попыток. Подождите минуту и попробуйте снова.",
+        "Juda ko'p urinish. Bir daqiqa kutib, qayta urinib ko'ring."
+    )
+    val telegramNetworkError = t(
+        "Не удалось связаться с сервером. Проверьте интернет и попробуйте снова.",
+        "Server bilan bog'lanib bo'lmadi. Internetni tekshirib, qayta urinib ko'ring."
+    )
+    val telegramOpenAppError = t(
+        "Не удалось открыть Telegram. Установите Telegram или откройте ссылку вручную.",
+        "Telegram ilovasini ochib bo'lmadi. Telegramni o'rnating yoki havolani qo'lda oching."
+    )
+    fun telegramCountdownLabel(seconds: Int): String {
+        val m = (seconds / 60).coerceAtLeast(0)
+        val s = (seconds % 60).coerceAtLeast(0)
+        val formatted = "%d:%02d".format(m, s)
+        return t("Осталось времени: $formatted", "Qolgan vaqt: $formatted")
+    }
+    val sendSmsCodeBtn = t("Получить SMS-код", "SMS-kod olish")
+    val sendingSmsCode = t("Отправка SMS...", "SMS yuborilmoqda...")
+    val smsSentHint = t("Мы отправили 6-значный код подтверждения на номер:", "6 xonali tasdiqlash kodi quyidagi raqamga yuborildi:")
+    val otpCodeLabel = t("Код из SMS (6 цифр)", "SMS kodi (6 ta raqam)")
+    val otpInvalidError = t("Введите 6-значный код из SMS.", "SMS dan 6 xonali kodni kiriting.")
+    val verifySmsCodeBtn = t("Подтвердить номер", "Raqamni tasdiqlash")
+    val verifyingSmsCode = t("Проверяем код...", "Kod tekshirilmoqda...")
+    val resendSmsBtn = t("Отправить код повторно", "Kodni qayta yuborish")
+    fun resendCountdownLabel(seconds: Int): String = t(
+        "Повторная отправка через ${seconds} с",
+        "Qayta yuborish ${seconds} soniyadan so'ng"
+    )
+    val changePhoneBtn = t("Изменить номер", "Raqamni o'zgartirish")
     val switchAccountBtn = t("Сменить аккаунт", "Hisobni almashtirish")
     val phoneVerifiedBadge = t("Подтверждён через Telegram", "Telegram orqali tasdiqlangan")
 
     // Mandatory Delivery Address Onboarding & Address Management
     val addressSetupTitle = t("Укажите адрес доставки", "Yetkazib berish manzilini kiriting")
     val addressSetupSubtitle = t(
-        "Сохраните первый адрес для доставки заказов GREENLEAF по Узбекистану.",
-        "GREENLEAF buyurtmalarini yetkazib berish uchun birinchi manzilingizni saqlang."
+        "Сохраните первый адрес для доставки заказов TAVEN по Узбекистану.",
+        "TAVEN buyurtmalarini yetkazib berish uchun birinchi manzilingizni saqlang."
     )
     val locationPermissionTitle = t("Геолокация для карты доставки", "Yetkazib berish xaritasi uchun joylashuv")
     val locationPermissionRationale = t(
-        "GREENLEAF запрашивает доступ к местоположению только во время использования экрана адреса, чтобы центрировать карту и подсказать ближайшую улицу. В фоне координаты не собираются. При отказе вы сможете указать адрес вручную или на карте.",
-        "GREENLEAF xaritani markazlashtirish va yaqin ko'chani aniqlash uchun joylashuvga faqat manzil tanlash ekranida ruxsat so'raydi. Fonda ma'lumot yig'ilmaydi. Rad etsangiz, manzilni qo'lda yoki xaritada belgilashingiz mumkin."
+        "TAVEN запрашивает доступ к местоположению только во время использования экрана адреса, чтобы центрировать карту и подсказать ближайшую улицу. В фоне координаты не собираются. При отказе вы сможете указать адрес вручную или на карте.",
+        "TAVEN xaritani markazlashtirish va yaqin ko'chani aniqlash uchun joylashuvga faqat manzil tanlash ekranida ruxsat so'raydi. Fonda ma'lumot yig'ilmaydi. Rad etsangiz, manzilni qo'lda yoki xaritada belgilashingiz mumkin."
     )
     val allowLocationBtn = t("Определить по геолокации", "Joylashuvni aniqlash")
     val enterManuallyBtn = t("Ввести вручную", "Qo'lda kiritish")
@@ -141,8 +247,8 @@ class AppStrings(val lang: AppLanguage) {
     val mapSelectedPointTitle = t("Выбранная точка доставки", "Tanlangan yetkazib berish nuqtasi")
     val mapLoadingAddress = t("Определяем адрес...", "Manzil aniqlanmoqda...")
     val mapYandexFallbackNotice = t(
-        "Гео-карта GREENLEAF (для фирменных тайлов Yandex MapKit добавьте ключ Mobile SDK в Secrets).",
-        "GREENLEAF geo-xaritasi (Yandex MapKit tayllari uchun Secrets bo'limiga Mobile SDK kalitini qo'shing)."
+        "Гео-карта TAVEN (для фирменных тайлов Yandex MapKit добавьте ключ Mobile SDK в Secrets).",
+        "TAVEN geo-xaritasi (Yandex MapKit tayllari uchun Secrets bo'limiga Mobile SDK kalitini qo'shing)."
     )
     val mapLoadingTiles = t("Загрузка карты...", "Xarita yuklanmoqda...")
     val mapTileError = t(
@@ -211,6 +317,28 @@ class AppStrings(val lang: AppLanguage) {
         "Pozitsiyalar: $uniqueCount • Mahsulotlar: $totalCount dona"
     )
 
+    // Product Reviews
+    val reviewsTitle = t("Отзывы", "Sharhlar")
+    val myReviewsTitle = t("Мои отзывы", "Mening sharhlarim")
+    val leaveReviewBtn = t("Оставить отзыв", "Sharh qoldirish")
+    val editReviewBtn = t("Изменить отзыв", "Sharhni tahrirlash")
+    val submitReviewBtn = t("Опубликовать", "Yuborish")
+    val deleteReviewBtn = t("Удалить отзыв", "Sharhni o'chirish")
+    val reviewRatingLabel = t("Ваша оценка", "Sizning bahoyingiz")
+    val reviewPlaceholder = t("Поделитесь впечатлениями о товаре...", "Mahsulot haqida fikringizni yozing...")
+    val noReviewsYet = t("Отзывов пока нет. Будьте первым!", "Hozircha sharhlar yo'q. Birinchi bo'ling!")
+    val noMyReviewsYet = t(
+        "Вы ещё не оставляли отзывы на товары.",
+        "Siz hali mahsulotlarga sharh qoldirmagansiz."
+    )
+    val reviewSubmittedMsg = t("Спасибо за ваш отзыв!", "Sharhingiz uchun rahmat!")
+    val reviewDeletedMsg = t("Отзыв удалён", "Sharh o'chirildi")
+    fun reviewsCountLabel(count: Int): String = t(
+        "$count отз.",
+        "$count ta sharh"
+    )
+    val ratingSummaryEmpty = t("Нет оценок", "Baholar yo'q")
+
     // Catalog, Search & Filter
     val recentSearches = t("Недавние запросы", "So'nggi qidiruvlar")
     val popularSearches = t("Популярное сейчас", "Hozir mashhur")
@@ -272,7 +400,7 @@ class AppStrings(val lang: AppLanguage) {
     )
     val deliveryMethodTitle = t("Способ получения", "Qabul qilish usuli")
     val homeDelivery = t("Курьером до двери", "Kuryer orqali uyga")
-    val storePickup = t("Самовывоз из магазина Greenleaf", "Greenleaf do'konidan olib ketish")
+    val storePickup = t("Самовывоз из магазина TAVEN", "TAVEN do'konidan olib ketish")
     val selectStore = t("Выберите филиал", "Filialni tanlang")
     val paymentMethodTitle = t("Способ оплаты", "To'lov usuli")
     val orderCommentLabel = t("Комментарий к заказу (необязательно)", "Buyurtma izohi (ixtiyoriy)")
@@ -302,28 +430,89 @@ class AppStrings(val lang: AppLanguage) {
     val themeDark = t("Тёмная", "Qorong'i")
     val notificationsTitle = t("Уведомления о заказах", "Buyurtma bildirishnomalari")
     val enableNotifications = t("Разрешить push-уведомления", "Push-bildirishnomalarga ruxsat")
-    val supportTitle = t("Поддержка Greenleaf Узбекистан", "Greenleaf O'zbekiston qo'llab-quvvatlash")
-    val supportBrandTitle = "GREENLEAF Uzbekistan"
+    val supportTitle = t("Поддержка TAVEN", "TAVEN qo'llab-quvvatlash")
+    val supportBrandTitle = "TAVEN"
     val supportDepartment = t("Центральная служба поддержки", "Markaziy qo'llab-quvvatlash xizmati")
-    val supportPhone = "+998 99 133 74 211"
+    val supportPhone = "+998 91 337 42 11"
     val supportWorkingHoursLabel = t("Режим работы", "Ish vaqti")
     val supportWorkingHours = t("Ежедневно, 10:00–18:00", "Har kuni, 10:00–18:00")
     val supportCallBtn = t("Позвонить в поддержку", "Qo'ng'iroq qilish")
+    val supportChatOperatorBtn = t("Чат с оператором", "Operator bilan chat")
+    val supportTelegramError = t(
+        "Не удалось открыть чат в Telegram.",
+        "Telegram chatini ochib bo'lmadi."
+    )
     val supportOnlyCentralNote = t(
-        "Официальная центральная линия поддержки клиентов GREENLEAF в Узбекистане по вопросам заказов, доставки и защиты данных.",
-        "O'zbekistondagi GREENLEAF mijozlarni qo'llab-quvvatlash markaziy liniyasi — buyurtmalar, yetkazib berish va ma'lumotlar himoyasi bo'yicha."
+        "Официальная центральная линия поддержки клиентов TAVEN в Узбекистане по вопросам заказов, доставки и защиты данных.",
+        "O'zbekistondagi TAVEN mijozlarni qo'llab-quvvatlash markaziy liniyasi — buyurtmalar, yetkazib berish va ma'lumotlar himoyasi bo'yicha."
     )
     val logout = t("Выйти из аккаунта", "Hisobdan chiqish")
     val cancelOrder = t("Отменить заказ", "Buyurtmani bekor qilish")
     val adminPanelEntry = t("Админ-панель и аналитика", "Admin panel va analitika")
 
     // Admin Panel & RBAC
-    val adminTitle = t("Админ-панель GREENLEAF", "GREENLEAF Admin paneli")
+    val adminTitle = t("Админ-панель TAVEN", "TAVEN Admin paneli")
     val adminTabAnalytics = t("Аналитика", "Analitika")
     val adminTabInventory = t("Товары", "Mahsulotlar")
     val adminTabOrders = t("Заказы", "Buyurtmalar")
     val adminTabCustomers = t("Клиенты", "Mijozlar")
     val adminTabCatalogMeta = t("Категории/Бренды", "Kategoriyalar")
+    val adminTabHomeContent = t("Главная", "Bosh sahifa")
+    val adminHomeHeroTitle = t("Баннеры на главной", "Bosh sahifa bannerlari")
+    val adminHomeHeroSubtitle = t(
+        "Карусель промо-слайдов в верхней части экрана",
+        "Ekran tepasidagi promo-slaydlar karuseli"
+    )
+    val adminHomeAnnouncementsTitle = t("Объявления", "E'lonlar")
+    val adminHomeAnnouncementsSubtitle = t(
+        "Важные уведомления, акции и новости под каруселью",
+        "Karusel ostidagi muhim xabarlar, aksiyalar va yangiliklar"
+    )
+    val adminHomeNewArrivalsTitle = t("Новинки на главной", "Bosh sahifadagi yangiliklar")
+    val adminHomeNewArrivalsSubtitle = t(
+        "Выберите товары, которые отображаются в ленте «Новинки»",
+        "«Yangi kelganlar» bo'limida ko'rsatiladigan mahsulotlarni tanlang"
+    )
+    val adminAddBanner = t("Добавить баннер", "Banner qo'shish")
+    val adminEditBanner = t("Редактировать баннер", "Bannerni tahrirlash")
+    val adminAddAnnouncement = t("Добавить объявление", "E'lon qo'shish")
+    val adminEditAnnouncement = t("Редактировать объявление", "E'lonni tahrirlash")
+    val adminNoHeroBanners = t(
+        "Нет пользовательских баннеров. На главной показываются стандартные.",
+        "Maxsus bannerlar yo'q. Bosh sahifada standartlari ko'rsatilmoqda."
+    )
+    val adminNoAnnouncements = t(
+        "Объявлений пока нет. Добавьте первое, чтобы показать его покупателям.",
+        "Hozircha e'lonlar yo'q. Xaridorlarga ko'rsatish uchun birinchisini qo'shing."
+    )
+    val adminBannerTitleRu = t("Заголовок (RU)", "Sarlavha (RU)")
+    val adminBannerTitleUz = t("Заголовок (UZ)", "Sarlavha (UZ)")
+    val adminBannerSubtitleRu = t("Описание (RU)", "Tavsif (RU)")
+    val adminBannerSubtitleUz = t("Описание (UZ)", "Tavsif (UZ)")
+    val adminBannerCtaRu = t("Текст кнопки (RU)", "Tugma matni (RU)")
+    val adminBannerCtaUz = t("Текст кнопки (UZ)", "Tugma matni (UZ)")
+    val adminBannerImagePreset = t("Изображение (пресет)", "Rasm (shablon)")
+    val adminBannerImageUrl = t("Ссылка на фото HTTPS (необязательно)", "HTTPS rasm havolasi (ixtiyoriy)")
+    val adminBannerImageUrlInvalid = t(
+        "Ссылка должна начинаться с https://",
+        "Havola https:// bilan boshlanishi kerak"
+    )
+    val adminBannerTargetLabel = t("Переход при нажатии", "Bosilganda o'tish")
+    val adminBannerTargetCatalog = t("Каталог", "Katalog")
+    val adminBannerTargetCategory = t("Категория", "Kategoriya")
+    val adminBannerTargetBrand = t("Бренд", "Brend")
+    val adminBannerTargetProduct = t("Товар", "Mahsulot")
+    val adminBannerSortOrder = t("Порядок", "Tartib")
+    val adminBannerActiveLabel = t("Показывать на главной", "Bosh sahifada ko'rsatish")
+    val adminBannerDeleteConfirmTitle = t("Удалить запись?", "Yozuvni o'chirasizmi?")
+    val adminBannerDeleteConfirmBody = t(
+        "Элемент исчезнет с главной страницы у всех покупателей.",
+        "Element barcha xaridorlarning bosh sahifasidan olib tashlanadi."
+    )
+    val adminBannerSavedMsg = t("Изменения на главной сохранены", "Bosh sahifa o'zgarishlari saqlandi")
+    val adminBannerDeletedMsg = t("Удалено", "O'chirildi")
+    val adminDelete = t("Удалить", "O'chirish")
+    val adminSearchProductsHint = t("Поиск товара для «Новинок»...", "«Yangiliklar» uchun mahsulot qidirish...")
     val exportPdf = t("Экспорт PDF", "PDF eksport")
     val exportExcel = t("Экспорт Excel", "Excel eksport")
     val addProduct = t("Добавить товар", "Mahsulot qo'shish")
@@ -346,7 +535,7 @@ class AppStrings(val lang: AppLanguage) {
         "Безвозвратно удалить профиль, адреса и корзину",
         "Profil, manzillar va savatchani butunlay o'chirish"
     )
-    val deleteAccountDialogTitle = t("Удалить аккаунт GREENLEAF?", "GREENLEAF akkountini o'chirasizmi?")
+    val deleteAccountDialogTitle = t("Удалить аккаунт TAVEN?", "TAVEN akkountini o'chirasizmi?")
     val deleteAccountDialogBody = t(
         "Ваш профиль, подтверждённый телефон, сохранённые адреса, корзина, избранное и уведомления будут удалены немедленно. Обезличенные записи по выполненным заказам могут храниться согласно требованиям налогового учёта.\n\nВосстановить аккаунт после удаления невозможно.",
         "Profilingiz, tasdiqlangan telefoningiz, saqlangan manzillaringiz, savatchangiz, sevimlilar va bildirishnomalaringiz darhol o'chiriladi. Tugallangan buyurtmalar bo'yicha shaxssizlantirilgan yozuvlar soliq hisoboti talablariga ko'ra saqlanishi mumkin.\n\nO'chirilgandan so'ng akkountni tiklab bo'lmaydi."
@@ -360,6 +549,86 @@ class AppStrings(val lang: AppLanguage) {
     val deleteAccountSuperAdminBlocked = t(
         "Корневой аккаунт владельца платформы защищён от удаления через приложение.",
         "Platforma egasining asosiy akkounti ilova orqali o'chirishdan himoyalangan."
+    )
+
+    // Post-login Permission Onboarding
+    val permNotifTitle = t("Уведомления о заказах", "Buyurtma bildirishnomalari")
+    val permNotifBody = t(
+        "Разрешите push-уведомления, чтобы сразу узнавать о статусе сборки, доставки и акциях TAVEN.",
+        "Buyurtma yig'ilishi, yetkazib berish holati va TAVEN aksiyalari haqida darhol xabardor bo'lish uchun bildirishnomalarga ruxsat bering."
+    )
+    val permLocationTitle = t("Доступ к геолокации", "Joylashuvga ruxsat")
+    val permLocationBody = t(
+        "Разрешите доступ к местоположению, чтобы автоматически определять ваш адрес и город доставки на карте. При подтверждении GPS включится автоматически.",
+        "Yetkazib berish manzili va shaharni xaritada avtomatik aniqlash uchun joylashuvga ruxsat bering. Tasdiqlanganda GPS avtomatik yoqiladi."
+    )
+    val permAllowBtn = t("Разрешить", "Ruxsat berish")
+    val permLaterBtn = t("Позже", "Keyinroq")
+
+    // Profile Settings Screen
+    val profileSettingsTitle = t("Настройки профиля", "Profil sozlamalari")
+    val profileAvatarUpload = t("Изменить фото", "Rasmni o'zgartirish")
+    val profileAvatarRemove = t("Удалить фото", "Rasmni o'chirish")
+    val profilePersonalInfoTitle = t("Личные данные", "Shaxsiy ma'lumotlar")
+    val profileBirthDateLabel = t("Дата рождения", "Tug'ilgan sana")
+    val profileBirthDatePlaceholder = t("Не указана", "Kiritilmagan")
+    val profileGenderLabel = t("Пол", "Jins")
+    val profileGenderNotSpecified = t("Не указан", "Ko'rsatilmagan")
+    val profileGenderMale = t("Мужской", "Erkak")
+    val profileGenderFemale = t("Женский", "Ayol")
+    val profileEmailSectionTitle = t("Электронная почта", "Elektron pochta")
+    val profileNewEmailLabel = t("Новый email", "Yangi email")
+    val profileSendEmailConfirmBtn = t("Подтвердить смену почты", "Emailni o'zgartirishni tasdiqlash")
+    val profileEmailVerifySent = t(
+        "Письмо для подтверждения отправлено на новый адрес. После перехода по ссылке почта обновится.",
+        "Tasdiqlash xati yangi manzilga yuborildi. Havola orqali o'tgach email yangilanadi."
+    )
+    val profileEmailRecentLoginError = t(
+        "В целях безопасности выйдите и войдите заново, чтобы сменить почту.",
+        "Xavfsizlik uchun emailni o'zgartirishdan oldin hisobdan chiqib qayta kiring."
+    )
+    val profileSavedSuccess = t("Профиль обновлён", "Profil yangilandi")
+    val profileActionsTitle = t("Действия с профилем", "Profil amallari")
+    val profileLogoutAction = t("Выйти из профиля", "Profildan chiqish")
+    val profileLogoutConfirmTitle = t("Выйти из профиля?", "Profildan chiqasizmi?")
+    val profileLogoutConfirmBody = t(
+        "Вы уверены, что хотите выйти из текущего аккаунта TAVEN?",
+        "Joriy TAVEN hisobidan chiqishni xohlaysizmi?"
+    )
+    val profileDeleteAction = t("Удалить профиль", "Profilni o'chirish")
+    val profileDeleteNotice = t(
+        "Можно навсегда удалить профиль: историю заказов, приходы и адреса. Если зайдёте снова в течение 180 дней — профиль останется",
+        "Profilni butunlay o'chirish mumkin: buyurtmalar tarixi, bildirishnomalar va manzillar. 180 kun ichida qayta kirsangiz — profil saqlanib qoladi"
+    )
+    val profileDeleteConfirmTitle = t("Удалить профиль?", "Profilni o'chirasizmi?")
+    val profileAccountRestoredMsg = t(
+        "С возвращением! Ваш профиль успешно восстановлен.",
+        "Xush kelibsiz! Profilingiz muvaffaqiyatli tiklandi."
+    )
+    val yesBtn = t("Да", "Ha")
+    val noBtn = t("Нет", "Yo'q")
+
+    // Help Center
+    val helpTitle = t("Справка", "Yordam")
+    val helpSubtitle = t(
+        "Подробное руководство по использованию маркетплейса TAVEN",
+        "TAVEN marketpleysidan foydalanish bo'yicha to'liq qo'llanma"
+    )
+    val helpFaqTitle = t("Частые вопросы", "Ko'p beriladigan savollar")
+    val helpContactSupportBtn = t("Перейти в поддержку", "Qo'llab-quvvatlashga o'tish")
+
+    // Online-only catalog states
+    val offlineCatalogTitle = t("Нет подключения к сети", "Internet aloqasi yo'q")
+    val offlineCatalogSubtitle = t(
+        "Каталог загружается только онлайн. Проверьте подключение и попробуйте снова.",
+        "Katalog faqat onlayn yuklanadi. Internetni tekshiring va qayta urinib ko'ring."
+    )
+    val retryBtn = t("Повторить", "Qayta urinish")
+    val emptyCatalogTitle = t("Каталог пока пуст", "Katalog hozircha bo'sh")
+
+    fun appVersionLabel(versionName: String, versionCode: Int): String = t(
+        "Версия $versionName ($versionCode)",
+        "Versiya $versionName ($versionCode)"
     )
 
     fun paymentLabel(method: PaymentMethod): String = when (method) {

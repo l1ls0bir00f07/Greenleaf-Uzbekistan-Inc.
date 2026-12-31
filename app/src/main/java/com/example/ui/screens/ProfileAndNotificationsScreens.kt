@@ -35,9 +35,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.AdminPanelSettings
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -45,14 +45,17 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material.icons.rounded.RateReview
 import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,6 +69,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,14 +78,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import coil.compose.AsyncImage
+import com.example.BuildConfig
 import com.example.data.AppLanguage
-import com.example.data.GreenleafSeedData
+import java.io.File
 import com.example.data.NotificationItem
 import com.example.data.OrderStatus
+import com.example.data.ProductReview
 import com.example.data.ThemeMode
 import com.example.data.UserProfile
 import com.example.ui.components.GreenleafBrandLogo
@@ -89,16 +101,24 @@ import com.example.ui.components.LiquidBackdropState
 import com.example.ui.components.LocalLiquidBackdrop
 import com.example.ui.components.ObserveScrollForBackdrop
 import com.example.ui.components.OrderStatusChip
+import com.example.ui.components.TavenLanguageSwitcher
 import com.example.ui.components.liquidBackdropSource
 import com.example.ui.components.rememberLiquidBackdropState
 import com.example.ui.i18n.AppStrings
+import com.example.ui.theme.TavenForestGreen
+import com.example.ui.theme.TavenForestGreenDeep
+import com.example.ui.theme.TavenMintSoft
+import com.example.ui.theme.TavenMutedText
+import com.example.ui.theme.TavenStarAmber
+import com.example.ui.theme.TavenSurfaceSoft
+import com.example.ui.theme.TavenWhite
 import com.example.util.formatTimestamp
 import com.example.util.formatUzPhoneHint
 
 @Composable
 fun ProfileScreen(
     lang: AppLanguage,
-    themeMode: ThemeMode,
+    @Suppress("UNUSED_PARAMETER") themeMode: ThemeMode = ThemeMode.LIGHT,
     strings: AppStrings,
     userProfile: UserProfile?,
     userEmail: String,
@@ -106,13 +126,14 @@ fun ProfileScreen(
     ordersCount: Int,
     favoritesCount: Int,
     unreadNotifications: Int,
+    myReviewsCount: Int = 0,
     savedAddressesCount: Int = userProfile?.effectiveSavedAddresses()?.size ?: 0,
     isAdmin: Boolean,
     isSuperAdmin: Boolean = false,
     listState: LazyListState = rememberLazyListState(),
     backdropState: LiquidBackdropState? = LocalLiquidBackdrop.current,
     onLanguageChange: (AppLanguage) -> Unit,
-    onThemeChange: (ThemeMode) -> Unit,
+    @Suppress("UNUSED_PARAMETER") onThemeChange: (ThemeMode) -> Unit = {},
     onSaveProfile: (
         fullName: String,
         phone: String,
@@ -122,6 +143,7 @@ fun ProfileScreen(
         onResult: (Boolean) -> Unit
     ) -> Unit,
     onOpenOrders: () -> Unit,
+    onOpenMyReviews: () -> Unit = {},
     onOpenSavedAddresses: () -> Unit = {},
     onOpenFavorites: () -> Unit,
     onOpenNotifications: () -> Unit,
@@ -129,22 +151,37 @@ fun ProfileScreen(
     onOpenTerms: () -> Unit = {},
     onOpenPrivacy: () -> Unit = {},
     onOpenAdminPanel: () -> Unit,
-    onDeleteAccount: ((onResult: (Result<Unit>) -> Unit) -> Unit)? = null,
-    onSignOut: () -> Unit
+    @Suppress("UNUSED_PARAMETER") onDeleteAccount: ((onResult: (Result<Unit>) -> Unit) -> Unit)? = null,
+    onSignOut: () -> Unit,
+    avatarPath: String? = null,
+    onOpenProfileSettings: (() -> Unit)? = null,
+    onOpenHelpCenter: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var showEditDialog by remember { mutableStateOf(false) }
-    var showDeleteAccountDialog by remember { mutableStateOf(false) }
-    var isDeletingAccount by remember { mutableStateOf(false) }
-    var deleteAccountError by remember { mutableStateOf<String?>(null) }
+    var notificationsGranted by remember { mutableStateOf(isPushNotificationGranted(context)) }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notificationsGranted = isPushNotificationGranted(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
-    ) { _ -> }
+    ) { granted ->
+        notificationsGranted = granted || isPushNotificationGranted(context)
+    }
 
-    val displayName = userProfile?.fullName?.ifBlank { userName } ?: userName.ifBlank { "Greenleaf" }
+    val displayName = userProfile?.fullName?.ifBlank { userName } ?: userName.ifBlank { "TAVEN" }
     val displayEmail = userProfile?.email?.ifBlank { userEmail } ?: userEmail
     val initials = displayName.split(" ").filter { it.isNotBlank() }.take(2)
-        .joinToString("") { it.first().uppercaseChar().toString() }.ifBlank { "GL" }
+        .joinToString("") { it.first().uppercaseChar().toString() }.ifBlank { "TV" }
 
     val activeBackdrop = backdropState ?: rememberLiquidBackdropState()
     ObserveScrollForBackdrop(listState, activeBackdrop)
@@ -157,14 +194,13 @@ fun ProfileScreen(
             .background(MaterialTheme.colorScheme.background)
             .navigationBarsPadding(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 108.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // User Header Card
+        // Clean Marketplace User Header Card
         item {
             Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                shape = RoundedCornerShape(20.dp),
+                color = TavenSurfaceSoft
             ) {
                 Row(
                     modifier = Modifier
@@ -174,16 +210,26 @@ fun ProfileScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(58.dp)
+                            .size(56.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
+                            .background(TavenForestGreen),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = initials,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
+                        val existingAvatar = avatarPath?.let { File(it) }?.takeIf { it.exists() }
+                        if (existingAvatar != null) {
+                            AsyncImage(
+                                model = existingAvatar,
+                                contentDescription = displayName,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Text(
+                                text = initials,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = TavenWhite
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -194,26 +240,26 @@ fun ProfileScreen(
                         Text(
                             text = displayEmail,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = TavenMutedText
                         )
                         if (!userProfile?.phone.isNullOrBlank()) {
                             Text(
                                 text = userProfile!!.phone,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary
+                                color = TavenForestGreen
                             )
                         }
                         if (isAdmin) {
                             Spacer(modifier = Modifier.height(4.dp))
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer
+                                color = TavenMintSoft
                             ) {
                                 Text(
                                     text = if (isSuperAdmin) strings.roleSuperAdminBadge else strings.roleAdminBadge,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = TavenForestGreenDeep,
                                     modifier = Modifier
                                         .padding(horizontal = 8.dp, vertical = 3.dp)
                                         .testTag("profile_role_badge")
@@ -222,7 +268,10 @@ fun ProfileScreen(
                         }
                     }
                     IconButton(
-                        onClick = { showEditDialog = true },
+                        onClick = {
+                            if (onOpenProfileSettings != null) onOpenProfileSettings()
+                            else showEditDialog = true
+                        },
                         modifier = Modifier.testTag("edit_profile_button")
                     ) {
                         Icon(Icons.Rounded.Edit, contentDescription = strings.editProfile)
@@ -238,12 +287,12 @@ fun ProfileScreen(
                     onClick = onOpenAdminPanel,
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
+                        containerColor = TavenForestGreen,
+                        contentColor = TavenWhite
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 54.dp)
+                        .heightIn(min = 52.dp)
                         .testTag("open_admin_panel_button")
                 ) {
                     Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null)
@@ -253,12 +302,11 @@ fun ProfileScreen(
             }
         }
 
-        // Shopping Shortcuts
+        // Grouped Marketplace Shopping Shortcuts (Pure White + #F4F6F8 rounded group)
         item {
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                color = TavenSurfaceSoft
             ) {
                 Column {
                     ProfileMenuRow(
@@ -268,7 +316,21 @@ fun ProfileScreen(
                         onClick = onOpenOrders,
                         testTag = "profile_orders_row"
                     )
-                    HorizontalDivider()
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                    )
+                    ProfileMenuRow(
+                        icon = Icons.Rounded.RateReview,
+                        title = strings.myReviewsTitle,
+                        badgeText = if (myReviewsCount > 0) myReviewsCount.toString() else null,
+                        onClick = onOpenMyReviews,
+                        testTag = "profile_reviews_row"
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                    )
                     ProfileMenuRow(
                         icon = Icons.Rounded.LocationOn,
                         title = strings.savedAddressesTitle,
@@ -276,7 +338,10 @@ fun ProfileScreen(
                         onClick = onOpenSavedAddresses,
                         testTag = "profile_addresses_row"
                     )
-                    HorizontalDivider()
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                    )
                     ProfileMenuRow(
                         icon = Icons.Rounded.FavoriteBorder,
                         title = strings.navFavorites,
@@ -284,7 +349,10 @@ fun ProfileScreen(
                         onClick = onOpenFavorites,
                         testTag = "profile_favorites_row"
                     )
-                    HorizontalDivider()
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                    )
                     ProfileMenuRow(
                         icon = Icons.Rounded.Notifications,
                         title = strings.notificationsTitle,
@@ -296,89 +364,85 @@ fun ProfileScreen(
             }
         }
 
-        // Language & Theme Settings (Light Default + Optional Dark Toggle)
+        // Language & Notifications Settings (Theme selector intentionally removed — Light Theme Only)
         item {
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                color = TavenSurfaceSoft
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Language, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Rounded.Language, contentDescription = null, tint = TavenForestGreen)
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(strings.languageLabel, style = MaterialTheme.typography.titleMedium)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AppLanguage.entries.forEach { option ->
-                            FilterChip(
-                                selected = lang == option,
-                                onClick = { onLanguageChange(option) },
-                                label = { Text(option.label) },
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("lang_chip_${option.code}")
-                            )
-                        }
-                    }
+                    TavenLanguageSwitcher(
+                        selected = lang,
+                        onSelect = onLanguageChange,
+                        compact = false
+                    )
 
-                    HorizontalDivider()
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.DarkMode, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(strings.themeLabel, style = MaterialTheme.typography.titleMedium)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(
-                            ThemeMode.LIGHT to strings.themeLight,
-                            ThemeMode.DARK to strings.themeDark
-                        ).forEach { (mode, label) ->
-                            val selected = if (mode == ThemeMode.DARK) themeMode == ThemeMode.DARK else themeMode != ThemeMode.DARK
-                            FilterChip(
-                                selected = selected,
-                                onClick = { onThemeChange(mode) },
-                                label = { Text(label) },
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("theme_chip_${mode.code}")
-                            )
-                        }
-                    }
-
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        HorizontalDivider()
+                    if (!notificationsGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
                         OutlinedButton(
                             onClick = {
                                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                             },
                             shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, TavenForestGreen.copy(alpha = 0.35f)),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
+                                .testTag("profile_enable_notifications_button")
                         ) {
-                            Icon(Icons.Rounded.Notifications, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(
+                                Icons.Rounded.Notifications,
+                                contentDescription = null,
+                                tint = TavenForestGreen,
+                                modifier = Modifier.size(18.dp)
+                            )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(strings.enableNotifications)
+                            Text(strings.enableNotifications, color = TavenForestGreenDeep)
                         }
                     }
                 }
             }
         }
 
-        // Legal, Support & Google Play Account Deletion
+        // Settings, Help Center, Support & Legal
         item {
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                color = TavenSurfaceSoft
             ) {
                 Column {
+                    if (onOpenProfileSettings != null) {
+                        ProfileMenuRow(
+                            icon = Icons.Rounded.Settings,
+                            title = strings.profileSettingsTitle,
+                            badgeText = null,
+                            onClick = onOpenProfileSettings,
+                            testTag = "profile_settings_row"
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                        )
+                    }
+                    ProfileMenuRow(
+                        icon = Icons.AutoMirrored.Rounded.HelpOutline,
+                        title = strings.helpTitle,
+                        badgeText = null,
+                        onClick = onOpenHelpCenter,
+                        testTag = "profile_help_row"
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                    )
                     ProfileMenuRow(
                         icon = Icons.Rounded.SupportAgent,
                         title = strings.supportTitle,
@@ -386,7 +450,10 @@ fun ProfileScreen(
                         onClick = onOpenSupport,
                         testTag = "profile_support_row"
                     )
-                    HorizontalDivider()
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                    )
                     ProfileMenuRow(
                         icon = Icons.Rounded.Description,
                         title = strings.termsOfUse,
@@ -394,7 +461,10 @@ fun ProfileScreen(
                         onClick = onOpenTerms,
                         testTag = "profile_terms_row"
                     )
-                    HorizontalDivider()
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                    )
                     ProfileMenuRow(
                         icon = Icons.Rounded.PrivacyTip,
                         title = strings.privacyPolicy,
@@ -402,57 +472,62 @@ fun ProfileScreen(
                         onClick = onOpenPrivacy,
                         testTag = "profile_privacy_row"
                     )
-                    if (onDeleteAccount != null) {
-                        HorizontalDivider()
-                        ProfileMenuRow(
-                            icon = Icons.Rounded.DeleteForever,
-                            title = strings.deleteAccountTitle,
-                            badgeText = null,
-                            isDestructive = true,
-                            onClick = {
-                                deleteAccountError = null
-                                showDeleteAccountDialog = true
-                            },
-                            testTag = "profile_delete_account_row"
-                        )
-                    }
                 }
             }
         }
 
-        // Logout
+        // Soft Logout Button
         item {
-            OutlinedButton(
+            Surface(
                 onClick = onSignOut,
                 shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 52.dp)
                     .testTag("logout_button")
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ExitToApp,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(strings.logout, color = MaterialTheme.colorScheme.error)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ExitToApp,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = strings.logout,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
             }
         }
 
         item {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 6.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 GreenleafBrandLogo(
                     variant = com.example.ui.components.GreenleafLogoVariant.HORIZONTAL,
                     height = 24.dp,
                     contentDescription = strings.brandName
+                )
+                Text(
+                    text = strings.appVersionLabel(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TavenMutedText,
+                    modifier = Modifier.testTag("profile_app_version")
                 )
             }
         }
@@ -466,6 +541,7 @@ fun ProfileScreen(
 
         AlertDialog(
             onDismissRequest = { showEditDialog = false },
+            containerColor = TavenWhite,
             title = { Text(strings.editProfile) },
             text = {
                 Column(
@@ -518,98 +594,6 @@ fun ProfileScreen(
             }
         )
     }
-
-    if (showDeleteAccountDialog && onDeleteAccount != null) {
-        AlertDialog(
-            onDismissRequest = { if (!isDeletingAccount) showDeleteAccountDialog = false },
-            icon = {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.errorContainer
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteForever,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(10.dp)
-                    )
-                }
-            },
-            title = { Text(strings.deleteAccountDialogTitle) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = strings.deleteAccountDialogBody,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (isSuperAdmin) {
-                        Text(
-                            text = strings.deleteAccountSuperAdminBlocked,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    } else if (!deleteAccountError.isNullOrBlank()) {
-                        Text(
-                            text = deleteAccountError!!,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        isDeletingAccount = true
-                        deleteAccountError = null
-                        onDeleteAccount { result ->
-                            isDeletingAccount = false
-                            result.onSuccess {
-                                showDeleteAccountDialog = false
-                            }.onFailure { err ->
-                                deleteAccountError = when (err) {
-                                    is com.example.data.AccountDeletionError.RecentLoginRequired ->
-                                        strings.deleteAccountRecentLoginError
-                                    is com.example.data.AccountDeletionError.SuperAdminProtected ->
-                                        strings.deleteAccountSuperAdminBlocked
-                                    else -> err.localizedMessage ?: strings.deleteAccountRecentLoginError
-                                }
-                            }
-                        }
-                    },
-                    enabled = !isDeletingAccount && !isSuperAdmin,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
-                    ),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("confirm_delete_account_button")
-                ) {
-                    if (isDeletingAccount) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onError
-                        )
-                    } else {
-                        Text(strings.deleteAccountConfirmBtn)
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showDeleteAccountDialog = false },
-                    enabled = !isDeletingAccount,
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    Text(strings.cancel)
-                }
-            }
-        )
-    }
 }
 
 @Composable
@@ -621,11 +605,11 @@ private fun ProfileMenuRow(
     testTag: String,
     isDestructive: Boolean = false
 ) {
-    val tint = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-    val containerColor = if (isDestructive) {
-        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
+    val tint = if (isDestructive) MaterialTheme.colorScheme.error else TavenForestGreen
+    val iconBg = if (isDestructive) {
+        MaterialTheme.colorScheme.errorContainer
     } else {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+        TavenWhite
     }
 
     Row(
@@ -639,7 +623,7 @@ private fun ProfileMenuRow(
     ) {
         Surface(
             shape = RoundedCornerShape(12.dp),
-            color = containerColor,
+            color = iconBg,
             modifier = Modifier.size(36.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -661,12 +645,12 @@ private fun ProfileMenuRow(
         if (!badgeText.isNullOrBlank()) {
             Surface(
                 shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.primaryContainer
+                color = TavenMintSoft
             ) {
                 Text(
                     text = badgeText,
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = TavenForestGreenDeep,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                 )
             }
@@ -675,8 +659,139 @@ private fun ProfileMenuRow(
         Icon(
             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
+            tint = TavenMutedText
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MyReviewsScreen(
+    lang: AppLanguage,
+    strings: AppStrings,
+    reviews: List<ProductReview>,
+    onBack: () -> Unit,
+    onDeleteReview: (String) -> Unit
+) {
+    BackHandler(onBack = onBack)
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = { Text(strings.myReviewsTitle) },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.onBackground
+                ),
+                navigationIcon = {
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("my_reviews_back")) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        if (reviews.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(32.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.RateReview,
+                        contentDescription = null,
+                        tint = TavenForestGreen,
+                        modifier = Modifier.size(52.dp)
+                    )
+                    Text(
+                        text = strings.noMyReviewsYet,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = TavenMutedText
+                    )
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(reviews, key = { it.id.ifBlank { it.productId } }) { rev ->
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = TavenSurfaceSoft,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("my_review_card_${rev.id}")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = rev.localizedProductName(lang).ifBlank { rev.productId },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (rev.id.isNotBlank()) {
+                                    IconButton(
+                                        onClick = { onDeleteReview(rev.id) },
+                                        modifier = Modifier.testTag("my_review_delete_${rev.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.DeleteOutline,
+                                            contentDescription = strings.deleteReviewBtn,
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                }
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                repeat(5) { idx ->
+                                    Icon(
+                                        imageVector = if (idx < rev.rating) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                        contentDescription = null,
+                                        tint = if (idx < rev.rating) TavenStarAmber else TavenMutedText.copy(alpha = 0.45f),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = formatTimestamp(rev.createdAt),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TavenMutedText
+                                )
+                            }
+                            if (rev.comment.isNotBlank()) {
+                                Text(
+                                    text = rev.comment,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -718,7 +833,7 @@ fun NotificationsScreen(
                 Text(
                     text = strings.noOrdersYet,
                     style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = TavenMutedText
                 )
             }
         } else {
@@ -733,9 +848,7 @@ fun NotificationsScreen(
                     Surface(
                         onClick = { if (!notif.read && notif.id.isNotBlank()) onMarkRead(notif.id) },
                         shape = RoundedCornerShape(16.dp),
-                        color = if (notif.read) MaterialTheme.colorScheme.surface
-                        else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        color = if (notif.read) TavenSurfaceSoft else TavenMintSoft
                     ) {
                         Column(
                             modifier = Modifier
@@ -762,12 +875,12 @@ fun NotificationsScreen(
                             Text(
                                 text = notif.localizedBody(lang),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = TavenMutedText
                             )
                             Text(
                                 text = formatTimestamp(notif.createdAt),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = TavenMutedText
                             )
                         }
                     }

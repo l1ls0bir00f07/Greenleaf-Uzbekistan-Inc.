@@ -51,11 +51,13 @@ import com.example.data.CartItem
 import com.example.data.CartSummary
 import com.example.data.GreenleafSeedData
 import com.example.data.ProductItem
+import com.example.data.ProductRatingStats
 import com.example.ui.components.LiquidBackdropState
 import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.LocalLiquidBackdrop
 import com.example.ui.components.ObserveScrollForBackdrop
 import com.example.ui.components.ProductVisual
+import com.example.ui.components.TavenPayButton
 import com.example.ui.components.liquidBackdropSource
 import com.example.ui.components.rememberLiquidBackdropState
 import com.example.ui.i18n.AppStrings
@@ -70,6 +72,7 @@ fun FavoritesScreen(
     favoriteProducts: List<ProductItem>,
     favoriteIds: Set<String>,
     cartQuantities: Map<String, Long> = emptyMap(),
+    ratingStatsByProduct: Map<String, ProductRatingStats> = emptyMap(),
     columns: Int,
     listState: LazyListState = rememberLazyListState(),
     backdropState: LiquidBackdropState? = LocalLiquidBackdrop.current,
@@ -136,6 +139,17 @@ fun FavoritesScreen(
             val rows = remember(favoriteProducts, columns) {
                 favoriteProducts.toProductGridRows("fav_row_", columns)
             }
+            val actions = remember(
+                onProductClick, onToggleFavorite, onAddToCart, onIncrementCart, onDecrementCart
+            ) {
+                com.example.ui.components.ProductCardActions(
+                    onProductClick = onProductClick,
+                    onToggleFavorite = onToggleFavorite,
+                    onAddToCart = onAddToCart,
+                    onIncrementCart = onIncrementCart,
+                    onDecrementCart = onDecrementCart
+                )
+            }
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -157,11 +171,8 @@ fun FavoritesScreen(
                         strings = strings,
                         favoriteIds = favoriteIds,
                         cartQuantities = cartQuantities,
-                        onProductClick = onProductClick,
-                        onToggleFavorite = onToggleFavorite,
-                        onAddToCart = onAddToCart,
-                        onIncrementCart = onIncrementCart,
-                        onDecrementCart = onDecrementCart
+                        ratingStatsByProduct = ratingStatsByProduct,
+                        actions = actions
                     )
                 }
             }
@@ -323,8 +334,8 @@ fun CartScreen(
                             val itemPid = item.productId.ifBlank { item.id }
                             Surface(
                                 shape = RoundedCornerShape(18.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                border = null
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -499,16 +510,13 @@ fun CartScreen(
                                         modifier = Modifier.testTag("cart_total_amount")
                                     )
                                 }
-                                Button(
+                                TavenPayButton(
+                                    text = strings.checkoutBtn,
                                     onClick = onProceedToCheckout,
-                                    shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(min = 52.dp)
                                         .testTag("proceed_checkout_button")
-                                ) {
-                                    Text(strings.checkoutBtn, style = MaterialTheme.typography.labelLarge)
-                                }
+                                )
                             }
                         }
                     }

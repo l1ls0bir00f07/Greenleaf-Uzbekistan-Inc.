@@ -11,7 +11,10 @@ import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
+import com.example.util.ImageStorageHelper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -30,12 +33,24 @@ sealed class AccountDeletionError(message: String) : Exception(message) {
     data object SuperAdminProtected : AccountDeletionError("Protected super admin account cannot be deleted in-app")
 }
 
+data class ProductPageFilter(
+    val categoryId: String? = null,
+    val brand: String? = null,
+    val sortOption: SortOption = SortOption.POPULAR
+)
+
+data class ProductsPage(
+    val items: List<ProductItem>,
+    val lastDocument: DocumentSnapshot?,
+    val hasMore: Boolean
+)
+
 class GreenleafRepository(
     private val db: FirebaseFirestore,
     private val auth: FirebaseAuth = Firebase.auth
 ) {
     constructor(context: Context) : this(
-        FirebaseFirestore.getInstance(
+        FirestoreProvider.getInstance(
             context.applicationContext.getString(R.string.firestore_database_id)
         )
     )
@@ -65,50 +80,207 @@ class GreenleafRepository(
             .snapshots()
             .map { it.exists() }
 
-    fun observeCategories(includeInactiveForBootstrapAdmin: Boolean): Flow<List<CategoryItem>> {
-        val query = if (includeInactiveForBootstrapAdmin) {
+    fun observeCategories(
+        includeInactiveForBootstrapAdmin: Boolean,
+        limitCount: Long = CATEGORIES_LIMIT
+    ): Flow<List<CategoryItem>> {
+        val base = if (includeInactiveForBootstrapAdmin) {
             db.collection("categories")
         } else {
             db.collection("categories").whereEqualTo("active", true)
         }
-        return query.snapshots().map { snapshot ->
-            snapshot.toObjects(
-                CategoryItem::class.java,
-                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-            ).sortedBy { it.sortOrder }
-        }
+        return base
+            .orderBy("sortOrder", Query.Direction.ASCENDING)
+            .limit(limitCount)
+            .snapshots()
+            .map { snapshot ->
+                snapshot.toObjects(
+                    CategoryItem::class.java,
+                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                )
+            }
     }
 
-    fun observeBrands(includeInactiveForBootstrapAdmin: Boolean): Flow<List<BrandItem>> {
-        val query = if (includeInactiveForBootstrapAdmin) {
+    fun observeBrands(
+        includeInactiveForBootstrapAdmin: Boolean,
+        limitCount: Long = BRANDS_LIMIT
+    ): Flow<List<BrandItem>> {
+        val base = if (includeInactiveForBootstrapAdmin) {
             db.collection("brands")
         } else {
             db.collection("brands").whereEqualTo("active", true)
         }
-        return query.snapshots().map { snapshot ->
-            snapshot.toObjects(
-                BrandItem::class.java,
-                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-            ).sortedBy { it.sortOrder }
-        }
+        return base
+            .orderBy("sortOrder", Query.Direction.ASCENDING)
+            .limit(limitCount)
+            .snapshots()
+            .map { snapshot ->
+                snapshot.toObjects(
+                    BrandItem::class.java,
+                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                )
+            }
     }
 
-    fun observeProducts(includeInactiveForBootstrapAdmin: Boolean): Flow<List<ProductItem>> {
-        val query = if (includeInactiveForBootstrapAdmin) {
+    fun observeProducts(
+        includeInactiveForBootstrapAdmin: Boolean,
+        limitCount: Long = PRODUCTS_PAGE_SIZE
+    ): Flow<List<ProductItem>> =
+        observeProductsFirstPage(includeInactiveForBootstrapAdmin, limitCount)
+            .map { it.items }
+
+    fun observeProductsFirstPage(
+        includeInactiveForBootstrapAdmin: Boolean,
+        pageSize: Long = PRODUCTS_PAGE_SIZE
+    ): Flow<ProductsPage> {
+        val base = if (includeInactiveForBootstrapAdmin) {
             db.collection("products")
         } else {
             db.collection("products").whereEqualTo("active", true)
         }
-        return query.snapshots().map { snapshot ->
-            snapshot.toObjects(
-                ProductItem::class.java,
-                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-            ).sortedByDescending { it.popularity }
+        return base
+            .orderBy("popularity", Query.Direction.DESCENDING)
+            .limit(pageSize)
+            .snapshots()
+            .map { snapshot ->
+                val docs = snapshot.documents
+                ProductsPage(
+                    items = snapshot.toObjects(
+                        ProductItem::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ),
+                    lastDocument = docs.lastOrNull(),
+                    hasMore = docs.size.toLong() >= pageSize
+                )
+            }
+    }
+
+    suspend fun fetchProductsPage(
+        includeInactiveForBootstrapAdmin: Boolean,
+        filter: ProductPageFilter = ProductPageFilter(),
+        lastDocument: DocumentSnapshot? = null,
+        pageSize: Long = PRODUCTS_PAGE_SIZE
+    ): Result<ProductsPage> {
+        return try {
+            var query: Query = if (includeInactiveForBootstrapAdmin) {
+                db.collection("products")
+            } else {
+                db.collection("products").whereEqualTo("active", true)
+            }
+            if (!filter.categoryId.isNullOrBlank()) {
+                query = query.whereEqualTo("categoryId", filter.categoryId)
+            }
+            if (!filter.brand.isNullOrBlank()) {
+                query = query.whereEqualTo("brand", filter.brand)
+            }
+            query = when (filter.sortOption) {
+                SortOption.POPULAR -> query.orderBy("popularity", Query.Direction.DESCENDING)
+                SortOption.NEWEST -> query.orderBy("createdAt", Query.Direction.DESCENDING)
+                SortOption.PRICE_ASC -> query.orderBy("priceUzs", Query.Direction.ASCENDING)
+                SortOption.PRICE_DESC -> query.orderBy("priceUzs", Query.Direction.DESCENDING)
+            }
+            if (lastDocument != null) {
+                query = query.startAfter(lastDocument)
+            }
+            val snapshot = query.limit(pageSize).get(Source.SERVER).await()
+            val docs = snapshot.documents
+            Result.success(
+                ProductsPage(
+                    items = snapshot.toObjects(
+                        ProductItem::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ),
+                    lastDocument = docs.lastOrNull(),
+                    hasMore = docs.size.toLong() >= pageSize
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, "products")
+            Result.failure(e)
         }
     }
 
-    fun observeCart(userId: String): Flow<List<CartItem>> =
+    fun observeHomeBanners(
+        includeInactiveForBootstrapAdmin: Boolean,
+        limitCount: Long = HOME_BANNERS_LIMIT
+    ): Flow<List<HomeBannerItem>> {
+        val base = if (includeInactiveForBootstrapAdmin) {
+            db.collection("home_banners")
+        } else {
+            db.collection("home_banners").whereEqualTo("active", true)
+        }
+        return base
+            .orderBy("sortOrder", Query.Direction.ASCENDING)
+            .limit(limitCount)
+            .snapshots()
+            .map { snapshot ->
+                snapshot.toObjects(
+                    HomeBannerItem::class.java,
+                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                )
+            }
+    }
+
+    suspend fun fetchCategoriesFromServer(
+        includeInactiveForBootstrapAdmin: Boolean,
+        limitCount: Long = CATEGORIES_LIMIT
+    ): Result<List<CategoryItem>> = try {
+        val base = if (includeInactiveForBootstrapAdmin) {
+            db.collection("categories")
+        } else {
+            db.collection("categories").whereEqualTo("active", true)
+        }
+        val snap = base.orderBy("sortOrder", Query.Direction.ASCENDING).limit(limitCount).get(Source.SERVER).await()
+        Result.success(snap.toObjects(CategoryItem::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    suspend fun fetchBrandsFromServer(
+        includeInactiveForBootstrapAdmin: Boolean,
+        limitCount: Long = BRANDS_LIMIT
+    ): Result<List<BrandItem>> = try {
+        val base = if (includeInactiveForBootstrapAdmin) {
+            db.collection("brands")
+        } else {
+            db.collection("brands").whereEqualTo("active", true)
+        }
+        val snap = base.orderBy("sortOrder", Query.Direction.ASCENDING).limit(limitCount).get(Source.SERVER).await()
+        Result.success(snap.toObjects(BrandItem::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    suspend fun fetchHomeBannersFromServer(
+        includeInactiveForBootstrapAdmin: Boolean,
+        limitCount: Long = HOME_BANNERS_LIMIT
+    ): Result<List<HomeBannerItem>> = try {
+        val base = if (includeInactiveForBootstrapAdmin) {
+            db.collection("home_banners")
+        } else {
+            db.collection("home_banners").whereEqualTo("active", true)
+        }
+        val snap = base.orderBy("sortOrder", Query.Direction.ASCENDING).limit(limitCount).get(Source.SERVER).await()
+        Result.success(snap.toObjects(HomeBannerItem::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    fun observeCart(
+        userId: String,
+        limitCount: Long = CART_LIMIT
+    ): Flow<List<CartItem>> =
         db.collection("users").document(userId).collection("cart")
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(limitCount)
             .snapshots()
             .map { snapshot ->
                 snapshot.toObjects(
@@ -117,8 +289,13 @@ class GreenleafRepository(
                 )
             }
 
-    fun observeFavorites(userId: String): Flow<List<FavoriteItem>> =
+    fun observeFavorites(
+        userId: String,
+        limitCount: Long = FAVORITES_LIMIT
+    ): Flow<List<FavoriteItem>> =
         db.collection("users").document(userId).collection("favorites")
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(limitCount)
             .snapshots()
             .map { snapshot ->
                 snapshot.toObjects(
@@ -127,45 +304,139 @@ class GreenleafRepository(
                 )
             }
 
-    fun observeNotifications(userId: String): Flow<List<NotificationItem>> =
+    fun observeNotifications(
+        userId: String,
+        limitCount: Long = NOTIFICATIONS_LIMIT
+    ): Flow<List<NotificationItem>> =
         db.collection("users").document(userId).collection("notifications")
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(limitCount)
             .snapshots()
             .map { snapshot ->
                 snapshot.toObjects(
                     NotificationItem::class.java,
                     DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                ).sortedByDescending { it.createdAt?.seconds ?: 0L }
+                )
             }
 
-    fun observeMyOrders(userId: String): Flow<List<OrderRecord>> =
-        db.collection("orders").whereEqualTo("userId", userId)
-            .snapshots()
-            .map { snapshot ->
-                snapshot.toObjects(
-                    OrderRecord::class.java,
-                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                ).sortedByDescending { it.createdAt?.seconds ?: 0L }
-            }
-
-    fun observeAllOrders(): Flow<List<OrderRecord>> =
+    fun observeMyOrders(
+        userId: String,
+        limitCount: Long = MY_ORDERS_LIMIT
+    ): Flow<List<OrderRecord>> =
         db.collection("orders")
+            .whereEqualTo("userId", userId)
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(limitCount)
             .snapshots()
             .map { snapshot ->
                 snapshot.toObjects(
                     OrderRecord::class.java,
                     DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                ).sortedByDescending { it.createdAt?.seconds ?: 0L }
+                )
             }
 
-    fun observeAllCustomers(): Flow<List<UserProfile>> =
+    fun observeAllOrders(
+        limitCount: Long = ADMIN_ORDERS_LIMIT
+    ): Flow<List<OrderRecord>> =
+        db.collection("orders")
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(limitCount)
+            .snapshots()
+            .map { snapshot ->
+                snapshot.toObjects(
+                    OrderRecord::class.java,
+                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                )
+            }
+
+    fun observeAllCustomers(
+        limitCount: Long = ADMIN_CUSTOMERS_LIMIT
+    ): Flow<List<UserProfile>> =
         db.collection("users")
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(limitCount)
             .snapshots()
             .map { snapshot ->
                 snapshot.toObjects(
                     UserProfile::class.java,
                     DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                ).sortedByDescending { it.createdAt?.seconds ?: 0L }
+                )
             }
+
+    fun observeReviews(
+        limitCount: Long = REVIEWS_LIMIT
+    ): Flow<List<ProductReview>> =
+        db.collection("reviews")
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(limitCount)
+            .snapshots()
+            .map { snapshot ->
+                snapshot.toObjects(
+                    ProductReview::class.java,
+                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                )
+            }
+
+    suspend fun submitReview(
+        product: ProductItem,
+        authorName: String,
+        rating: Int,
+        comment: String
+    ): Result<Unit> {
+        var path = "reviews/unauthenticated"
+        return try {
+            val user = auth.currentUser
+                ?: throw IllegalStateException("User must be signed in before submitting a review.")
+            val uid = user.uid
+            val safeProductId = sanitizeFirestoreId(product.id)
+            val reviewId = sanitizeFirestoreId("rev_${uid.take(24)}_${safeProductId}")
+            path = "reviews/$reviewId"
+            val docRef = db.collection("reviews").document(reviewId)
+            val existing = docRef.get().await()
+            val safeAuthor = authorName.trim().ifBlank { user.displayName?.trim().orEmpty() }
+                .ifBlank { "TAVEN" }.take(100)
+            val safeRating = rating.coerceIn(1, 5)
+            val safeComment = comment.trim().take(1000)
+
+            val payload = mutableMapOf<String, Any>(
+                "productId" to safeProductId,
+                "productNameRu" to product.nameRu.trim().take(160),
+                "productNameUz" to product.nameUz.trim().take(160),
+                "userId" to uid,
+                "authorName" to safeAuthor,
+                "rating" to safeRating,
+                "comment" to safeComment,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (existing.exists()) {
+                docRef.update(payload).await()
+            } else {
+                payload["createdAt"] = FieldValue.serverTimestamp()
+                docRef.set(payload).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteReview(reviewId: String): Result<Unit> {
+        val safeId = sanitizeFirestoreId(reviewId)
+        val path = "reviews/$safeId"
+        return try {
+            requireUserId()
+            db.collection("reviews").document(safeId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
 
     suspend fun ensureUserProfileAndSeedIfAdmin(
         acceptedTermsVersion: String = LegalMetadata.TERMS_VERSION,
@@ -183,7 +454,7 @@ class GreenleafRepository(
                 val verifiedPhone = user.phoneNumber?.take(30).orEmpty()
                 val payload = mapOf(
                     "userId" to uid,
-                    "fullName" to (user.displayName?.take(100) ?: "Greenleaf Guest"),
+                    "fullName" to (user.displayName?.take(100) ?: "TAVEN Guest"),
                     "email" to (user.email?.take(150) ?: ""),
                     "phone" to verifiedPhone,
                     "city" to "Ташкент",
@@ -204,6 +475,14 @@ class GreenleafRepository(
                 userDoc.set(payload).await()
             } else {
                 val updates = mutableMapOf<String, Any>()
+                val existingFullName = existing.getString("fullName").orEmpty().trim()
+                val authDisplayName = user.displayName?.trim()?.take(100).orEmpty()
+                if ((existingFullName.isBlank() || existingFullName.equals("TAVEN Guest", ignoreCase = true)) &&
+                    authDisplayName.isNotBlank() &&
+                    !authDisplayName.equals("TAVEN Guest", ignoreCase = true)
+                ) {
+                    updates["fullName"] = authDisplayName
+                }
                 val existingPhone = existing.getString("phone").orEmpty()
                 val authPhone = user.phoneNumber?.take(30).orEmpty()
                 if (existingPhone.isBlank() && authPhone.isNotBlank()) {
@@ -307,6 +586,28 @@ class GreenleafRepository(
                 )
             )
         }
+        GreenleafSeedData.homeBanners.forEach { banner ->
+            val ref = db.collection("home_banners").document(banner.id)
+            batch.set(
+                ref,
+                mapOf(
+                    "kind" to banner.kind,
+                    "titleRu" to banner.titleRu,
+                    "titleUz" to banner.titleUz,
+                    "subtitleRu" to banner.subtitleRu,
+                    "subtitleUz" to banner.subtitleUz,
+                    "ctaLabelRu" to banner.ctaLabelRu,
+                    "ctaLabelUz" to banner.ctaLabelUz,
+                    "imageKey" to banner.imageKey,
+                    "targetType" to banner.targetType,
+                    "targetValue" to banner.targetValue,
+                    "sortOrder" to banner.sortOrder,
+                    "active" to banner.active,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+        }
         batch.commit().await()
     }
 
@@ -356,6 +657,31 @@ class GreenleafRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateFullName(fullName: String): Result<Unit> {
+        var path = "users/unauthenticated"
+        return try {
+            val uid = requireUserId()
+            val cleaned = fullName.trim().take(100)
+            path = "users/$uid"
+            db.collection("users").document(uid).update(
+                mapOf(
+                    "fullName" to cleaned,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            val profileUpdate = com.google.firebase.auth.UserProfileChangeRequest.Builder()
+                .setDisplayName(cleaned)
+                .build()
+            runCatching { auth.currentUser?.updateProfile(profileUpdate)?.await() }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -436,7 +762,7 @@ class GreenleafRepository(
             } else {
                 val payload = mapOf(
                     "userId" to uid,
-                    "fullName" to (user.displayName?.take(100) ?: "Greenleaf Guest"),
+                    "fullName" to (user.displayName?.take(100) ?: "TAVEN Guest"),
                     "email" to (user.email?.take(150) ?: ""),
                     "phone" to cleaned,
                     "city" to "Ташкент",
@@ -876,13 +1202,16 @@ class GreenleafRepository(
                 "active" to product.active,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            product.imageUrl?.takeIf { it.isNotBlank() }?.let {
-                baseMap["imageUrl"] = it.trim().take(600)
-            }
-            if (isNew || product.createdAt == null) {
+            val cleanImageUrl = ImageStorageHelper.sanitizeCloudImageUrl(product.imageUrl)
+            val shouldCreate = isNew || product.createdAt == null
+            if (shouldCreate) {
+                if (cleanImageUrl != null) {
+                    baseMap["imageUrl"] = cleanImageUrl
+                }
                 baseMap["createdAt"] = FieldValue.serverTimestamp()
                 docRef.set(baseMap).await()
             } else {
+                baseMap["imageUrl"] = cleanImageUrl ?: FieldValue.delete()
                 docRef.update(baseMap).await()
             }
             Result.success(safeId)
@@ -973,6 +1302,87 @@ class GreenleafRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminUpsertHomeBanner(banner: HomeBannerItem, isNew: Boolean): Result<String> {
+        val safeId = if (isNew || banner.id.isBlank()) {
+            "banner_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+        } else {
+            sanitizeFirestoreId(banner.id)
+        }
+        val path = "home_banners/$safeId"
+        return try {
+            requireUserId()
+            val payload = mutableMapOf<String, Any>(
+                "kind" to HomeBannerKind.fromCode(banner.kind).code,
+                "titleRu" to banner.titleRu.trim().take(120).ifBlank { "Баннер" },
+                "titleUz" to banner.titleUz.trim().take(120).ifBlank { banner.titleRu.trim().take(120).ifBlank { "Banner" } },
+                "subtitleRu" to banner.subtitleRu.trim().take(300),
+                "subtitleUz" to banner.subtitleUz.trim().take(300),
+                "ctaLabelRu" to banner.ctaLabelRu.trim().take(60),
+                "ctaLabelUz" to banner.ctaLabelUz.trim().take(60),
+                "imageKey" to banner.imageKey.ifBlank { "img_hero_botanical" }.take(120),
+                "targetType" to HomeBannerTargetType.fromCode(banner.targetType).code,
+                "targetValue" to banner.targetValue.trim().take(128),
+                "sortOrder" to banner.sortOrder.coerceIn(0L, 1000L),
+                "active" to banner.active,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            val cleanUrl = banner.imageUrl?.trim()?.takeIf { it.isNotEmpty() }?.take(600)
+            val docRef = db.collection("home_banners").document(safeId)
+            val shouldCreate = isNew || banner.createdAt == null
+            if (shouldCreate) {
+                if (cleanUrl != null) {
+                    payload["imageUrl"] = cleanUrl
+                }
+                payload["createdAt"] = FieldValue.serverTimestamp()
+                docRef.set(payload).await()
+            } else {
+                payload["imageUrl"] = cleanUrl ?: FieldValue.delete()
+                docRef.update(payload).await()
+            }
+            Result.success(safeId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminDeleteHomeBanner(bannerId: String): Result<Unit> {
+        val safeId = sanitizeFirestoreId(bannerId)
+        val path = "home_banners/$safeId"
+        return try {
+            requireUserId()
+            db.collection("home_banners").document(safeId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminSetProductFeaturedTag(productId: String, tag: FeaturedTag): Result<Unit> {
+        val safeId = sanitizeFirestoreId(productId)
+        val path = "products/$safeId"
+        return try {
+            requireUserId()
+            db.collection("products").document(safeId).update(
+                mapOf(
+                    "featuredTag" to tag.code,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
     }
@@ -1076,8 +1486,8 @@ class GreenleafRepository(
             OrderStatus.CONFIRMED -> listOf(
                 "Заказ $orderNumber подтверждён",
                 "Buyurtma $orderNumber tasdiqlandi",
-                "Отлично! Заказ $orderNumber подтверждён менеджером Greenleaf.",
-                "Ajoyib! $orderNumber buyurtmangiz Greenleaf menejeri tomonidan tasdiqlandi."
+                "Отлично! Заказ $orderNumber подтверждён менеджером TAVEN.",
+                "Ajoyib! $orderNumber buyurtmangiz TAVEN menejeri tomonidan tasdiqlandi."
             )
             OrderStatus.PROCESSING -> listOf(
                 "Собираем заказ $orderNumber",
@@ -1094,8 +1504,8 @@ class GreenleafRepository(
             OrderStatus.DELIVERED -> listOf(
                 "Заказ $orderNumber доставлен",
                 "Buyurtma $orderNumber yetkazildi",
-                "Спасибо за покупку в Greenleaf! Ждём вас снова.",
-                "Greenleaf xaridiga rahmat! Sizni yana kutib qolamiz."
+                "Спасибо за покупку в TAVEN! Ждём вас снова.",
+                "TAVEN xaridiga rahmat! Sizni yana kutib qolamiz."
             )
             OrderStatus.CANCELLED -> listOf(
                 "Заказ $orderNumber отменён",
@@ -1180,5 +1590,19 @@ class GreenleafRepository(
     private fun sanitizeFirestoreId(raw: String): String {
         val cleaned = raw.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(128)
         return cleaned.ifBlank { "item_${System.currentTimeMillis()}" }
+    }
+
+    companion object {
+        const val PRODUCTS_PAGE_SIZE = 20L
+        const val CATEGORIES_LIMIT = 30L
+        const val BRANDS_LIMIT = 30L
+        const val HOME_BANNERS_LIMIT = 20L
+        const val CART_LIMIT = 50L
+        const val FAVORITES_LIMIT = 50L
+        const val NOTIFICATIONS_LIMIT = 30L
+        const val MY_ORDERS_LIMIT = 20L
+        const val ADMIN_ORDERS_LIMIT = 30L
+        const val ADMIN_CUSTOMERS_LIMIT = 30L
+        const val REVIEWS_LIMIT = 20L
     }
 }

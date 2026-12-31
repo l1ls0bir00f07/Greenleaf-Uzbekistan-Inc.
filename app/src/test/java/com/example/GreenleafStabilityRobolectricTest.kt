@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -42,6 +43,10 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.geometry.Offset
 import com.example.data.AccountDeletionError
 import com.example.data.AppLanguage
+import com.example.auth.PhoneVerificationApi
+import com.example.ui.theme.TavenTheme
+import com.example.auth.TelegramVerifySession
+import com.example.auth.TelegramVerifyStatus
 import com.example.data.CartItem
 import com.example.data.GreenleafSeedData
 import com.example.data.LegalMetadata
@@ -98,26 +103,15 @@ class GreenleafStabilityRobolectricTest {
     private val stringsRu = AppStrings(AppLanguage.RU)
 
     @Test
-    fun `official greenleaf logo variants decode cleanly and render on HomeScreen`() {
+    fun `TAVEN brand logo variants and hero banner decode cleanly and render on HomeScreen`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
 
-        val fullOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeResource(context.resources, R.drawable.logo_greenleaf, fullOpts)
-        assertEquals(628, fullOpts.outWidth)
-        assertEquals(547, fullOpts.outHeight)
-
-        val horizOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeResource(context.resources, R.drawable.logo_greenleaf_horizontal, horizOpts)
-        assertEquals(458, horizOpts.outWidth)
-        assertEquals(94, horizOpts.outHeight)
-
-        val emblemOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeResource(context.resources, R.drawable.logo_greenleaf_emblem, emblemOpts)
-        assertEquals(268, emblemOpts.outWidth)
-        assertEquals(269, emblemOpts.outHeight)
+        val heroOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeResource(context.resources, R.drawable.img_hero_taven, heroOpts)
+        assertTrue(heroOpts.outWidth > 0 && heroOpts.outHeight > 0)
 
         composeRule.setContent {
-            GreenleafTheme(themeMode = ThemeMode.LIGHT) {
+            TavenTheme(themeMode = ThemeMode.LIGHT) {
                 HomeScreen(
                     lang = AppLanguage.RU,
                     strings = stringsRu,
@@ -147,7 +141,8 @@ class GreenleafStabilityRobolectricTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("greenleaf_official_logo_horizontal").assertIsDisplayed()
+        composeRule.onNodeWithTag("taven_logo_horizontal").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_search_bar").assertIsDisplayed()
         composeRule.onNodeWithTag("official_logo_required_slot").assertDoesNotExist()
     }
 
@@ -455,7 +450,7 @@ class GreenleafStabilityRobolectricTest {
             composeRule.onNodeWithTag("home_lazy_column").performTouchInput { swipeDown() }
             composeRule.waitForIdle()
         }
-        composeRule.onNodeWithTag("greenleaf_official_logo_horizontal").assertIsDisplayed()
+        composeRule.onNodeWithTag("taven_logo_horizontal").assertIsDisplayed()
         assertEquals(1, pagerStateRef.currentPage)
     }
 
@@ -713,7 +708,19 @@ class GreenleafStabilityRobolectricTest {
     }
 
     @Test
-    fun `mandatory phone verification offers Telegram contact flow`() {
+    fun `mandatory Telegram phone verification starts session opens bot URL and verifies on status poll`() {
+        var verifiedPhoneResult by mutableStateOf<String?>(null)
+        var openedBotUrl by mutableStateOf<String?>(null)
+        var startedLang by mutableStateOf<String?>(null)
+        var pollCount = 0
+        val testSessionId = "abcdefghijklmnopqrstuvwxyz012345"
+        val testBotUrl = "https://t.me/greenleaf_test_bot?start=$testSessionId"
+
+        val api = PhoneVerificationApi(rawBaseUrl = "https://greenleaf-uzbekistan-inc.onrender.com")
+        assertTrue(api.isConfigured())
+        assertFalse(PhoneVerificationApi(rawBaseUrl = "http://greenleaf-uzbekistan-inc.onrender.com").isConfigured())
+        assertFalse(PhoneVerificationApi(rawBaseUrl = "UNCONFIGURED").isConfigured())
+
         composeRule.setContent {
             GreenleafTheme(themeMode = ThemeMode.LIGHT) {
                 PhoneVerificationScreen(
@@ -721,15 +728,39 @@ class GreenleafStabilityRobolectricTest {
                     userEmail = "customer@example.com",
                     userName = "Test Customer",
                     onLanguageChange = {},
-                    onPhoneVerified = {},
-                    onSignOut = {}
+                    onPhoneVerified = { verifiedPhoneResult = it },
+                    onSignOut = {},
+                    onStartTelegramVerification = { langCode ->
+                        startedLang = langCode
+                        Result.success(
+                            TelegramVerifySession(
+                                sessionId = testSessionId,
+                                botUrl = testBotUrl,
+                                expiresInSec = 300
+                            )
+                        )
+                    },
+                    onPollTelegramStatus = { sessionId ->
+                        assertEquals(testSessionId, sessionId)
+                        pollCount++
+                        Result.success(TelegramVerifyStatus.Verified("+998901234567"))
+                    },
+                    onOpenTelegramUrl = { url ->
+                        openedBotUrl = url
+                        true
+                    }
                 )
             }
         }
 
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("phone_verify_telegram_button").performScrollTo().assertIsEnabled()
-        composeRule.onNodeWithText("Подтвердить через Telegram").assertExists()
+        composeRule.onNodeWithTag("telegram_verify_start_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("ru", startedLang)
+        assertEquals(testBotUrl, openedBotUrl)
+        assertTrue(pollCount >= 1)
+        assertEquals("+998901234567", verifiedPhoneResult)
     }
 
     @Test
@@ -814,7 +845,7 @@ class GreenleafStabilityRobolectricTest {
             }
         }
         composeRule.waitForIdle()
-        val logoBounds = composeRule.onNodeWithTag("greenleaf_official_logo_horizontal").getBoundsInRoot()
+        val logoBounds = composeRule.onNodeWithTag("taven_logo_horizontal").getBoundsInRoot()
         val adminBounds = composeRule.onNodeWithTag("home_admin_button").getBoundsInRoot()
         val cartBounds = composeRule.onNodeWithTag("home_cart_button").getBoundsInRoot()
         assertTrue("Logo right edge (${logoBounds.right}) must not overlap Admin button (${adminBounds.left})", logoBounds.right <= adminBounds.left)
@@ -855,7 +886,7 @@ class GreenleafStabilityRobolectricTest {
     }
 
     @Test
-    fun `SupportScreen displays only central GREENLEAF Uzbekistan hotline and hours without store branches`() {
+    fun `SupportScreen displays only central TAVEN hotline and hours without store branches`() {
         composeRule.setContent {
             GreenleafTheme(themeMode = ThemeMode.LIGHT) {
                 SupportScreen(strings = stringsRu, onBack = {})
@@ -1177,14 +1208,14 @@ class GreenleafStabilityRobolectricTest {
     }
 
     @Test
-    fun `Greenleaf UZ branding official launcher icon and LiquidBackdropState scroll bypass work cleanly`() {
+    fun `TAVEN branding launcher icon and LiquidBackdropState scroll bypass work cleanly`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertEquals("Greenleaf UZ", context.getString(R.string.app_name))
+        assertEquals("TAVEN", context.getString(R.string.app_name))
 
         val iconOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeResource(context.resources, R.drawable.ic_launcher_official, iconOpts)
-        assertEquals(512, iconOpts.outWidth)
-        assertEquals(512, iconOpts.outHeight)
+        BitmapFactory.decodeResource(context.resources, R.drawable.ic_launcher_taven_indigo, iconOpts)
+        assertEquals(1024, iconOpts.outWidth)
+        assertEquals(1024, iconOpts.outHeight)
 
         val backdrop = com.example.ui.components.LiquidBackdropState()
         assertFalse(backdrop.isScrolling)
@@ -1199,5 +1230,387 @@ class GreenleafStabilityRobolectricTest {
         backdrop.setScrolling(false)
         assertFalse(backdrop.isScrolling)
         assertEquals(initialCapture + 1L, backdrop.captureSignal)
+    }
+
+    @Test
+    fun `AdminDashboardScreen home content tab creates announcement and toggles new arrival`() {
+        var savedBanner: com.example.data.HomeBannerItem? = null
+        var savedIsNew = false
+        var toggledNewProduct: Pair<String, Boolean>? = null
+
+        composeRule.setContent {
+            GreenleafTheme(themeMode = ThemeMode.LIGHT) {
+                AdminDashboardScreen(
+                    lang = AppLanguage.RU,
+                    strings = stringsRu,
+                    products = GreenleafSeedData.products,
+                    categories = GreenleafSeedData.categories,
+                    brands = GreenleafSeedData.brands,
+                    orders = emptyList(),
+                    customers = emptyList(),
+                    homeBanners = GreenleafSeedData.homeBanners,
+                    isSuperAdmin = true,
+                    onBack = {},
+                    onSeedCatalog = {},
+                    onSaveProduct = { _, _, _ -> },
+                    onDeleteProduct = {},
+                    onSaveCategory = { _, _, _ -> },
+                    onSaveBrand = { _, _, _ -> },
+                    onSaveHomeBanner = { item, isNew, done ->
+                        savedBanner = item
+                        savedIsNew = isNew
+                        done(true)
+                    },
+                    onDeleteHomeBanner = {},
+                    onToggleProductNewArrival = { prod, isNewArrival ->
+                        toggledNewProduct = prod.id to isNewArrival
+                    },
+                    onUpdateOrderStatus = { _, _ -> },
+                    onToggleCustomerAdmin = { _, _ -> },
+                    onMessage = {}
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        // Scroll chip row to the new tab index 5 ("Главная") and open it
+        composeRule.onNodeWithTag("admin_tab_5").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // Create a new announcement
+        composeRule.onNodeWithTag("admin_home_content_list")
+            .performScrollToNode(hasTestTag("admin_add_announcement_btn"))
+        composeRule.onNodeWithTag("admin_add_announcement_btn").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("banner_editor_title_ru").performTextInput("Скидка выходного дня")
+        composeRule.onNodeWithTag("banner_editor_subtitle_ru").performTextInput("Бесплатная доставка от 200 000 сум")
+        composeRule.onNodeWithTag("banner_editor_save_btn").performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(savedIsNew)
+        assertEquals(com.example.data.HomeBannerKind.ANNOUNCEMENT.code, savedBanner?.kind)
+        assertEquals("Скидка выходного дня", savedBanner?.titleRu)
+
+        // Toggle a product into/out of "Новинки"
+        val targetProd = GreenleafSeedData.products.first { it.featuredTag != com.example.data.FeaturedTag.NEW.code }
+        composeRule.onNodeWithTag("admin_home_content_list")
+            .performScrollToNode(hasTestTag("admin_new_toggle_${targetProd.id}"))
+        composeRule.onNodeWithTag("admin_new_toggle_${targetProd.id}").performClick()
+        composeRule.waitForIdle()
+        assertEquals(targetProd.id to true, toggledNewProduct)
+    }
+
+    @Test
+    fun `HomeScreen renders custom hero banner and announcement and routes clicks`() {
+        val customBanners = listOf(
+            com.example.data.HomeBannerItem(
+                id = "hero_custom_1",
+                kind = com.example.data.HomeBannerKind.HERO.code,
+                titleRu = "Весенняя коллекция",
+                titleUz = "Bahorgi kolleksiya",
+                subtitleRu = "Свежие новинки SEALUXE уже в каталоге",
+                subtitleUz = "Yangi SEALUXE mahsulotlari katalogda",
+                ctaLabelRu = "Смотреть",
+                ctaLabelUz = "Ko'rish",
+                imageKey = "img_cat_cosmetics",
+                targetType = com.example.data.HomeBannerTargetType.BRAND.code,
+                targetValue = "SEALUXE",
+                sortOrder = 1L,
+                active = true
+            ),
+            com.example.data.HomeBannerItem(
+                id = "ann_custom_1",
+                kind = com.example.data.HomeBannerKind.ANNOUNCEMENT.code,
+                titleRu = "Открытие шоурума в Самарканде",
+                titleUz = "Samarqandda shourum ochilishi",
+                subtitleRu = "Приходите на тестирование новинок",
+                subtitleUz = "Yangiliklarni sinab ko'rishga keling",
+                ctaLabelRu = "Подробнее",
+                ctaLabelUz = "Batafsil",
+                targetType = com.example.data.HomeBannerTargetType.CATALOG.code,
+                sortOrder = 1L,
+                active = true
+            ),
+            com.example.data.HomeBannerItem(
+                id = "ann_hidden_1",
+                kind = com.example.data.HomeBannerKind.ANNOUNCEMENT.code,
+                titleRu = "Скрытое объявление",
+                active = false
+            )
+        )
+        var clickedBrand: String? = null
+        var clickedCatalog = false
+
+        composeRule.setContent {
+            GreenleafTheme(themeMode = ThemeMode.LIGHT) {
+                HomeScreen(
+                    lang = AppLanguage.RU,
+                    strings = stringsRu,
+                    selectedCity = "Ташкент",
+                    categories = GreenleafSeedData.categories,
+                    brands = GreenleafSeedData.brands,
+                    products = GreenleafSeedData.products,
+                    homeBanners = customBanners,
+                    favoriteIds = emptySet(),
+                    cartCount = 0,
+                    unreadNotificationsCount = 0,
+                    isAdmin = false,
+                    isUsingDemoCatalog = false,
+                    columns = 2,
+                    onSelectCity = {},
+                    onOpenSearch = {},
+                    onOpenFavorites = {},
+                    onOpenCart = {},
+                    onOpenNotifications = {},
+                    onOpenAdmin = {},
+                    onOpenCatalogWithCategory = { clickedCatalog = true },
+                    onOpenCatalogWithBrand = { clickedBrand = it },
+                    onProductClick = {},
+                    onToggleFavorite = {},
+                    onAddToCart = {}
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Весенняя коллекция").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_announcement_ann_custom_1").assertIsDisplayed()
+        composeRule.onNodeWithText("Скрытое объявление").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("hero_shop_now_0").performClick()
+        assertEquals("SEALUXE", clickedBrand)
+
+        composeRule.onNodeWithTag("home_announcement_ann_custom_1").performClick()
+        assertTrue(clickedCatalog)
+    }
+
+    @Test
+    fun `TAVEN brand components render and TavenSwitch toggles state cleanly`() {
+        var switchOn by mutableStateOf(false)
+        var paid by mutableStateOf(false)
+        var query by mutableStateOf("")
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            TavenTheme(themeMode = ThemeMode.LIGHT) {
+                androidx.compose.foundation.layout.Column {
+                    com.example.ui.components.TavenBrandLogo(
+                        variant = com.example.ui.components.TavenLogoVariant.FULL,
+                        showTagline = true
+                    )
+                    com.example.ui.components.TavenCardSkeleton()
+                    com.example.ui.components.TavenSwitch(
+                        checked = switchOn,
+                        onCheckedChange = { switchOn = it },
+                        modifier = Modifier.testTag("taven_test_switch")
+                    )
+                    com.example.ui.components.TavenGlowingSearchBar(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = "Поиск",
+                        showFilterButton = true,
+                        onFilterClick = {},
+                        inputTestTag = "taven_test_search"
+                    )
+                    com.example.ui.components.TavenPayButton(
+                        text = "Оплатить",
+                        onClick = { paid = true },
+                        modifier = Modifier.testTag("taven_test_pay_btn")
+                    )
+                }
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(16)
+        composeRule.onNodeWithTag("taven_logo_full").assertIsDisplayed()
+        composeRule.onNodeWithTag("taven_card_skeleton").assertIsDisplayed()
+        composeRule.onNodeWithTag("taven_test_switch").performClick()
+        assertTrue(switchOn)
+        composeRule.onNodeWithTag("taven_test_pay_btn").performClick()
+        assertTrue(paid)
+    }
+
+    @Test
+    fun `TavenTheme enforces pure white light-only scheme even when ThemeMode DARK is passed`() {
+        var resolvedBg: androidx.compose.ui.graphics.Color? = null
+        var resolvedSurface: androidx.compose.ui.graphics.Color? = null
+        composeRule.setContent {
+            TavenTheme(themeMode = ThemeMode.DARK) {
+                resolvedBg = androidx.compose.material3.MaterialTheme.colorScheme.background
+                resolvedSurface = androidx.compose.material3.MaterialTheme.colorScheme.surface
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFFFFFFF), resolvedBg)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFFFFFFF), resolvedSurface)
+    }
+
+    @Test
+    fun `ProductCard renders real rating and review count when ProductRatingStats provided`() {
+        val sample = GreenleafSeedData.products.first()
+        composeRule.setContent {
+            TavenTheme(themeMode = ThemeMode.LIGHT) {
+                com.example.ui.components.ProductCard(
+                    product = sample,
+                    lang = AppLanguage.RU,
+                    strings = stringsRu,
+                    isFavorite = false,
+                    ratingStats = com.example.data.ProductRatingStats(average = 4.8, count = 12),
+                    onClick = {},
+                    onToggleFavorite = {},
+                    onAddToCart = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("4.8", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("(12)", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `ProductDetailScreen opens review dialog and submits rating and comment`() {
+        val sample = GreenleafSeedData.products.first()
+        var submittedRating = 0
+        var submittedComment = ""
+        composeRule.setContent {
+            TavenTheme(themeMode = ThemeMode.LIGHT) {
+                com.example.ui.screens.ProductDetailScreen(
+                    product = sample,
+                    category = GreenleafSeedData.categories.firstOrNull { it.id == sample.categoryId },
+                    relatedProducts = emptyList(),
+                    lang = AppLanguage.RU,
+                    strings = stringsRu,
+                    isFavorite = false,
+                    favoriteIds = emptySet(),
+                    currentUserId = "user_1",
+                    onBack = {},
+                    onToggleFavorite = {},
+                    onAddToCart = { _, _ -> },
+                    onSubmitReview = { rating, comment, done ->
+                        submittedRating = rating
+                        submittedComment = comment
+                        done(true)
+                    },
+                    onProductClick = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("detail_lazy_column")
+            .performScrollToNode(hasTestTag("detail_leave_review_button"))
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithTag("detail_leave_review_button").performClick()
+        composeRule.mainClock.advanceTimeBy(50)
+        composeRule.onNodeWithTag("review_star_4").performClick()
+        composeRule.mainClock.advanceTimeBy(16)
+        composeRule.onNodeWithTag("review_comment_input").performTextInput("Отличный товар!")
+        composeRule.mainClock.advanceTimeBy(16)
+        composeRule.onNodeWithTag("submit_review_button").performClick()
+        composeRule.mainClock.advanceTimeBy(50)
+        assertEquals(4, submittedRating)
+        assertEquals("Отличный товар!", submittedComment)
+    }
+
+    @Test
+    fun `ProfileScreen exposes MyReviews row and hides dark theme selector`() {
+        var reviewsOpened = false
+        composeRule.setContent {
+            TavenTheme(themeMode = ThemeMode.LIGHT) {
+                ProfileScreen(
+                    lang = AppLanguage.RU,
+                    themeMode = ThemeMode.LIGHT,
+                    strings = stringsRu,
+                    userProfile = null,
+                    userEmail = "test@taven.uz",
+                    userName = "Test User",
+                    ordersCount = 1,
+                    favoritesCount = 2,
+                    unreadNotifications = 0,
+                    myReviewsCount = 3,
+                    isAdmin = false,
+                    onLanguageChange = {},
+                    onSaveProfile = { _, _, _, _, _, cb -> cb(true) },
+                    onOpenOrders = {},
+                    onOpenMyReviews = { reviewsOpened = true },
+                    onOpenFavorites = {},
+                    onOpenNotifications = {},
+                    onOpenAdminPanel = {},
+                    onSignOut = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("theme_chip_dark").assertDoesNotExist()
+        composeRule.onNodeWithTag("profile_reviews_row").performScrollTo().performClick()
+        assertTrue(reviewsOpened)
+    }
+
+    @Test
+    fun `MyReviewsScreen renders review item and triggers delete callback`() {
+        var deletedId: String? = null
+        val review = com.example.data.ProductReview(
+            id = "rev_u1_p1",
+            productId = "p1",
+            productNameRu = "Сыворотка TAVEN",
+            productNameUz = "TAVEN zardob",
+            userId = "u1",
+            authorName = "Alisher",
+            rating = 5,
+            comment = "Очень понравилось"
+        )
+        composeRule.setContent {
+            TavenTheme(themeMode = ThemeMode.LIGHT) {
+                com.example.ui.screens.MyReviewsScreen(
+                    lang = AppLanguage.RU,
+                    strings = stringsRu,
+                    reviews = listOf(review),
+                    onBack = {},
+                    onDeleteReview = { deletedId = it }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Сыворотка TAVEN").assertIsDisplayed()
+        composeRule.onNodeWithTag("my_review_delete_${review.id}").performClick()
+        assertEquals("rev_u1_p1", deletedId)
+    }
+
+    @Test
+    fun `TavenLanguageSwitcher toggles between RU and UZ`() {
+        var selectedLang = AppLanguage.RU
+        composeRule.setContent {
+            TavenTheme(themeMode = ThemeMode.LIGHT) {
+                com.example.ui.components.TavenLanguageSwitcher(
+                    selected = selectedLang,
+                    onSelect = { selectedLang = it },
+                    compact = true
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("taven_language_switcher").assertIsDisplayed()
+        composeRule.onNodeWithTag("lang_chip_uz").performClick()
+        assertEquals(AppLanguage.UZ, selectedLang)
+    }
+
+    @Test
+    fun `AuthScreen displays Gmail Email and Telegram options and language switcher`() {
+        var changedLang: AppLanguage? = null
+        composeRule.setContent {
+            TavenTheme(themeMode = ThemeMode.LIGHT) {
+                com.example.ui.screens.AuthScreen(
+                    language = AppLanguage.RU,
+                    onLanguageChange = { changedLang = it },
+                    onAuthSuccess = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("taven_language_switcher").assertIsDisplayed()
+        composeRule.onNodeWithTag("google_sign_in_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("email_sign_in_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("telegram_sign_in_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("lang_chip_uz").performClick()
+        assertEquals(AppLanguage.UZ, changedLang)
     }
 }

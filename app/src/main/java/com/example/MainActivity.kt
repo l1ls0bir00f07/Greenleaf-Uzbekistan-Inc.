@@ -1,32 +1,23 @@
 package com.example
 
+import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -35,18 +26,10 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.rounded.ShoppingBag
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -60,13 +43,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -76,36 +53,31 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.auth.signOut
 import com.example.data.AppLanguage
+import com.example.data.FirestoreProvider
 import com.example.data.GreenleafRepository
+import com.example.data.HomeBannerKind
+import com.example.data.ProductItem
 import com.example.data.ThemeMode
 import com.example.data.UiState
 import com.example.data.UserPreferencesStore
-import com.example.ui.components.GreenleafBrandLogo
-import com.example.ui.components.GreenleafLogoVariant
-import com.example.ui.components.LiquidBackdropState
-import com.example.ui.components.LiquidGlassSurface
+import com.example.ui.FloatingLiquidBottomNav
+import com.example.ui.MainNavigationRail
+import com.example.ui.MainSubScreenHost
+import com.example.ui.MainTabHost
+import com.example.ui.StoreCartFavoritesState
+import com.example.ui.StoreCatalogState
+import com.example.ui.StoreLoadingScreen
+import com.example.ui.StoreNavItem
+import com.example.ui.StoreOnboardingGate
+import com.example.ui.StoreTabScrollStates
+import com.example.ui.components.ProductCardActions
 import com.example.ui.components.ProvideLiquidBackdrop
 import com.example.ui.components.rememberLiquidBackdropState
 import com.example.ui.i18n.AppStrings
-import com.example.location.InteractiveMapPickerScreen
-import com.example.ui.screens.AdminDashboardScreen
 import com.example.ui.screens.AuthScreen
-import com.example.ui.screens.CartScreen
-import com.example.ui.screens.CatalogScreen
-import com.example.ui.screens.CheckoutScreen
-import com.example.ui.screens.DeliveryAddressSetupScreen
-import com.example.ui.screens.FavoritesScreen
-import com.example.ui.screens.HomeScreen
-import com.example.ui.screens.LegalDocumentScreen
-import com.example.ui.screens.LegalDocumentType
-import com.example.ui.screens.NotificationsScreen
-import com.example.ui.screens.OrdersHistoryScreen
+import com.example.ui.screens.GuestStoreApp
 import com.example.ui.screens.PhoneVerificationScreen
-import com.example.ui.screens.ProductDetailScreen
-import com.example.ui.screens.ProfileScreen
-import com.example.ui.screens.SavedAddressesScreen
-import com.example.ui.screens.SupportScreen
-import com.example.ui.screens.TermsAcceptanceOnboardingScreen
+import com.example.ui.screens.PostLoginPermissionOnboardingFlow
 import com.example.ui.theme.GreenleafTheme
 import com.example.util.NotificationHelper
 import com.example.util.isValidUzPhone
@@ -121,9 +93,45 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        requestHighRefreshRate()
         NotificationHelper.ensureChannel(this)
         setContent {
             AppContent()
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) requestHighRefreshRate()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun requestHighRefreshRate() {
+        runCatching {
+            val activeDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display
+            } else {
+                windowManager.defaultDisplay
+            } ?: return
+
+            val currentMode = activeDisplay.mode
+            val bestMode = activeDisplay.supportedModes
+                .filter {
+                    it.physicalWidth == currentMode.physicalWidth &&
+                        it.physicalHeight == currentMode.physicalHeight
+                }
+                .maxByOrNull { it.refreshRate }
+                ?: activeDisplay.supportedModes.maxByOrNull { it.refreshRate }
+                ?: return
+
+            val attrs: WindowManager.LayoutParams = window.attributes
+            if (attrs.preferredDisplayModeId != bestMode.modeId ||
+                attrs.preferredRefreshRate != bestMode.refreshRate
+            ) {
+                attrs.preferredDisplayModeId = bestMode.modeId
+                attrs.preferredRefreshRate = bestMode.refreshRate
+                window.attributes = attrs
+            }
         }
     }
 }
@@ -160,9 +168,7 @@ fun AppContent() {
                             msg.contains("INVALID_REFRESH_TOKEN", ignoreCase = true) ||
                             msg.contains("USER_NOT_FOUND", ignoreCase = true)
                         ) {
-                            scope.launch {
-                                prefsStore.clearSensitiveUserSession()
-                            }
+                            scope.launch { prefsStore.clearSensitiveUserSession() }
                             signOut(credentialManager = credentialManager, scope = scope)
                         }
                     }
@@ -185,27 +191,63 @@ fun AppContent() {
 
     val user = currentUser
     val activeLanguage = AppLanguage.fromCode(preAuthLanguageCode)
-    val activeTheme = ThemeMode.fromCode(prefsSnapshot?.themeModeCode)
+    val activeTheme = ThemeMode.LIGHT
     var acceptedTermsDuringAuth by rememberSaveable(user?.uid) { mutableStateOf(false) }
+    var isGuestMode by rememberSaveable { mutableStateOf(false) }
+    var requireAuthPrompt by rememberSaveable { mutableStateOf(false) }
+    var pendingProductId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingProduct by remember { mutableStateOf<ProductItem?>(null) }
 
     if (user == null) {
         GreenleafTheme(themeMode = activeTheme) {
-            AuthScreen(
-                language = activeLanguage,
-                onLanguageChange = { newLang ->
-                    preAuthLanguageCode = newLang.code
-                    scope.launch { prefsStore.saveLanguage(newLang) }
-                },
-                onTermsAcceptedOnSignIn = {
-                    acceptedTermsDuringAuth = true
-                },
-                onAuthSuccess = {
-                    val authed = Firebase.auth.currentUser
-                    if (currentUser?.uid != authed?.uid) {
-                        currentUser = authed
+            if (isGuestMode && !requireAuthPrompt) {
+                GuestStoreApp(
+                    language = activeLanguage,
+                    initialProductId = pendingProductId,
+                    onLanguageChange = { newLang ->
+                        preAuthLanguageCode = newLang.code
+                        scope.launch { prefsStore.saveLanguage(newLang) }
+                    },
+                    onRequireAuthForProduct = { product ->
+                        pendingProduct = product
+                        pendingProductId = product.id
+                        requireAuthPrompt = true
+                    },
+                    onRequireAuth = {
+                        pendingProduct = null
+                        pendingProductId = null
+                        requireAuthPrompt = true
                     }
-                }
-            )
+                )
+            } else {
+                AuthScreen(
+                    language = activeLanguage,
+                    onLanguageChange = { newLang ->
+                        preAuthLanguageCode = newLang.code
+                        scope.launch { prefsStore.saveLanguage(newLang) }
+                    },
+                    onTermsAcceptedOnSignIn = { acceptedTermsDuringAuth = true },
+                    showGuestOption = !requireAuthPrompt,
+                    isRedirectedFromCart = requireAuthPrompt && pendingProductId != null,
+                    onContinueAsGuest = {
+                        pendingProduct = null
+                        pendingProductId = null
+                        requireAuthPrompt = false
+                        isGuestMode = true
+                    },
+                    onCancelRedirect = if (requireAuthPrompt) {
+                        { requireAuthPrompt = false }
+                    } else null,
+                    onAuthSuccess = {
+                        val authed = Firebase.auth.currentUser
+                        isGuestMode = false
+                        requireAuthPrompt = false
+                        if (currentUser?.uid != authed?.uid) {
+                            currentUser = authed
+                        }
+                    }
+                )
+            }
         }
     } else {
         val uid = user.uid
@@ -221,20 +263,7 @@ fun AppContent() {
 
         if (effectiveVerifiedPhone == null && prefsSnapshot == null) {
             GreenleafTheme(themeMode = activeTheme) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        GreenleafBrandLogo(variant = GreenleafLogoVariant.HORIZONTAL, height = 30.dp)
-                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                    }
-                }
+                StoreLoadingScreen()
             }
         } else if (effectiveVerifiedPhone.isNullOrBlank()) {
             GreenleafTheme(themeMode = activeTheme) {
@@ -251,12 +280,16 @@ fun AppContent() {
                         scope.launch {
                             prefsStore.saveVerifiedPhone(uid, verifiedE164)
                             val dbId = context.getString(R.string.firestore_database_id)
-                            GreenleafRepository(FirebaseFirestore.getInstance(dbId))
+                            GreenleafRepository(FirestoreProvider.getInstance(dbId))
                                 .saveVerifiedPhone(verifiedE164)
                         }
                     },
                     onSignOut = {
                         sessionVerifiedPhone = null
+                        isGuestMode = false
+                        requireAuthPrompt = false
+                        pendingProduct = null
+                        pendingProductId = null
                         scope.launch { prefsStore.clearSensitiveUserSession() }
                         signOut(credentialManager = credentialManager, scope = scope)
                     }
@@ -272,11 +305,12 @@ fun AppContent() {
                                 "APPLICATION_KEY missing from CreationExtras"
                             }
                             val dbId = app.getString(R.string.firestore_database_id)
-                            val db = FirebaseFirestore.getInstance(dbId)
+                            val db = FirestoreProvider.getInstance(dbId)
                             StoreViewModel(
                                 repository = GreenleafRepository(db),
                                 currentUserId = uid,
-                                prefsStore = UserPreferencesStore(app)
+                                prefsStore = UserPreferencesStore(app),
+                                authDisplayName = user.displayName.orEmpty()
                             )
                         }
                     }
@@ -287,7 +321,19 @@ fun AppContent() {
                     userName = user.displayName.orEmpty(),
                     verifiedPhone = effectiveVerifiedPhone,
                     acceptedTermsDuringAuth = acceptedTermsDuringAuth,
-                    onTermsSynced = { acceptedTermsDuringAuth = false }
+                    onTermsSynced = { acceptedTermsDuringAuth = false },
+                    pendingProduct = pendingProduct,
+                    pendingProductId = pendingProductId,
+                    onPendingProductConsumed = {
+                        pendingProduct = null
+                        pendingProductId = null
+                    },
+                    onResetGuestStateOnSignOut = {
+                        isGuestMode = false
+                        requireAuthPrompt = false
+                        pendingProduct = null
+                        pendingProductId = null
+                    }
                 )
             }
         }
@@ -301,7 +347,11 @@ private fun MainStoreApp(
     userName: String,
     verifiedPhone: String,
     acceptedTermsDuringAuth: Boolean = false,
-    onTermsSynced: () -> Unit = {}
+    onTermsSynced: () -> Unit = {},
+    pendingProduct: ProductItem? = null,
+    pendingProductId: String? = null,
+    onPendingProductConsumed: () -> Unit = {},
+    onResetGuestStateOnSignOut: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -309,8 +359,7 @@ private fun MainStoreApp(
     val localPrefsStore = remember(context) { UserPreferencesStore(context.applicationContext) }
 
     val lang by viewModel.language.collectAsStateWithLifecycle()
-    val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
-    val strings = remember(lang) { AppStrings(lang) }
+    val strings = AppStrings.forLanguage(lang)
 
     val userProfileState by viewModel.userProfile.collectAsStateWithLifecycle()
     val userProfile = (userProfileState as? UiState.Success)?.data
@@ -329,7 +378,13 @@ private fun MainStoreApp(
     val addressOnboardingResolved by viewModel.addressOnboardingResolved.collectAsStateWithLifecycle()
     val needsAddressOnboarding by viewModel.needsAddressOnboarding.collectAsStateWithLifecycle()
     val needsTermsReacceptance by viewModel.needsTermsReacceptance.collectAsStateWithLifecycle()
+    val needsNameSetup by viewModel.needsNameSetup.collectAsStateWithLifecycle()
+    val candidateFullName by viewModel.candidateFullName.collectAsStateWithLifecycle()
     val checkoutPickedAddress by viewModel.checkoutPickedAddress.collectAsStateWithLifecycle()
+    val needsPermissionOnboarding by viewModel.needsPermissionOnboarding.collectAsStateWithLifecycle()
+    val localAvatarPath by viewModel.localAvatarPath.collectAsStateWithLifecycle()
+    val localBirthDate by viewModel.localBirthDate.collectAsStateWithLifecycle()
+    val localGenderCode by viewModel.localGenderCode.collectAsStateWithLifecycle()
 
     LaunchedEffect(acceptedTermsDuringAuth) {
         if (acceptedTermsDuringAuth) {
@@ -341,8 +396,33 @@ private fun MainStoreApp(
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val brands by viewModel.brands.collectAsStateWithLifecycle()
     val products by viewModel.products.collectAsStateWithLifecycle()
+    val homeBanners by viewModel.homeBanners.collectAsStateWithLifecycle()
     val filteredProducts by viewModel.filteredProducts.collectAsStateWithLifecycle()
     val isUsingDemoCatalog by viewModel.isUsingDemoCatalog.collectAsStateWithLifecycle()
+    val isLoadingMoreProducts by viewModel.isLoadingMoreProducts.collectAsStateWithLifecycle()
+    val hasMoreProducts by viewModel.hasMoreProducts.collectAsStateWithLifecycle()
+
+    val isCatalogLoading by viewModel.isCatalogLoading.collectAsStateWithLifecycle()
+    val isCatalogOffline by viewModel.isCatalogOffline.collectAsStateWithLifecycle()
+    val isRefreshingCatalog by viewModel.isRefreshingCatalog.collectAsStateWithLifecycle()
+
+    val onboardingComplete = addressOnboardingResolved &&
+        !(needsTermsReacceptance && !acceptedTermsDuringAuth) &&
+        !needsNameSetup &&
+        !needsAddressOnboarding
+
+    LaunchedEffect(pendingProductId, onboardingComplete, products) {
+        val targetId = pendingProductId
+        if (!targetId.isNullOrBlank() && onboardingComplete) {
+            val resolvedProduct = products.firstOrNull { it.id == targetId } ?: pendingProduct
+            if (resolvedProduct != null) {
+                viewModel.openDestination(StoreDestination.ProductDetail(resolvedProduct))
+            }
+            onPendingProductConsumed()
+        }
+    }
+    val isLoadingMoreCatalog by viewModel.isLoadingMoreCatalog.collectAsStateWithLifecycle()
+    val hasMoreCatalog by viewModel.hasMoreCatalog.collectAsStateWithLifecycle()
 
     val cartItems by viewModel.cartItems.collectAsStateWithLifecycle()
     val cartQuantities by viewModel.cartQuantities.collectAsStateWithLifecycle()
@@ -350,6 +430,9 @@ private fun MainStoreApp(
     val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
     val notifications by viewModel.notifications.collectAsStateWithLifecycle()
     val myOrders by viewModel.myOrders.collectAsStateWithLifecycle()
+    val allReviews by viewModel.allReviews.collectAsStateWithLifecycle()
+    val myReviews by viewModel.myReviews.collectAsStateWithLifecycle()
+    val ratingStatsByProduct by viewModel.ratingStatsByProduct.collectAsStateWithLifecycle()
     val adminOrders by viewModel.adminAllOrders.collectAsStateWithLifecycle()
     val adminCustomers by viewModel.adminAllCustomers.collectAsStateWithLifecycle()
 
@@ -372,685 +455,266 @@ private fun MainStoreApp(
     val activeSubScreen = subScreenStack.lastOrNull()
 
     BackHandler(enabled = activeSubScreen != null || selectedTab != 0) {
-        if (activeSubScreen != null) {
-            viewModel.popDestination()
-        } else if (selectedTab != 0) {
-            viewModel.selectTab(0)
+        if (activeSubScreen != null) viewModel.popDestination()
+        else if (selectedTab != 0) viewModel.selectTab(0)
+    }
+
+    val catalogState = remember(
+        categories, brands, products, filteredProducts, homeBanners,
+        ratingStatsByProduct, filterState, recentSearches, isUsingDemoCatalog,
+        isLoadingMoreProducts, hasMoreProducts, isLoadingMoreCatalog, hasMoreCatalog,
+        isCatalogLoading, isCatalogOffline, isRefreshingCatalog
+    ) {
+        StoreCatalogState(
+            categories = categories,
+            brands = brands,
+            products = products,
+            filteredProducts = filteredProducts,
+            homeBanners = homeBanners,
+            ratingStatsByProduct = ratingStatsByProduct,
+            filterState = filterState,
+            recentSearches = recentSearches,
+            isUsingDemoCatalog = isUsingDemoCatalog,
+            isLoadingMoreProducts = isLoadingMoreProducts,
+            hasMoreProducts = hasMoreProducts,
+            isLoadingMoreCatalog = isLoadingMoreCatalog,
+            hasMoreCatalog = hasMoreCatalog,
+            isCatalogLoading = isCatalogLoading,
+            isCatalogOffline = isCatalogOffline,
+            isRefreshingCatalog = isRefreshingCatalog
+        )
+    }
+
+    val favoriteProducts = remember(products, favoriteIds) {
+        products.filter { favoriteIds.contains(it.id) }
+    }
+    val cartFavState = remember(cartItems, cartQuantities, cartSummary, favoriteIds, favoriteProducts) {
+        StoreCartFavoritesState(
+            cartItems = cartItems,
+            cartQuantities = cartQuantities,
+            cartSummary = cartSummary,
+            favoriteIds = favoriteIds,
+            favoriteProducts = favoriteProducts
+        )
+    }
+
+    val productActions = remember(viewModel, strings) {
+        ProductCardActions(
+            onProductClick = { viewModel.openDestination(StoreDestination.ProductDetail(it)) },
+            onToggleFavorite = viewModel::toggleFavorite,
+            onAddToCart = { viewModel.addToCart(it, 1L, strings.addedToCart) },
+            onIncrementCart = { p ->
+                viewModel.incrementProductCart(p, strings.stockLimitReached(p.stock.coerceIn(0L, 99L)))
+            },
+            onDecrementCart = viewModel::decrementProductCart
+        )
+    }
+
+    val handleSignOut: () -> Unit = remember(scope, localPrefsStore, credentialManager, onResetGuestStateOnSignOut) {
+        {
+            onResetGuestStateOnSignOut()
+            scope.launch { localPrefsStore.clearSensitiveUserSession() }
+            signOut(credentialManager = credentialManager, scope = scope)
         }
     }
 
-    // Hoist per-tab scroll & pager states so switching tabs never resets scroll or carousel position
-    val saveableStateHolder = rememberSaveableStateHolder()
+    val handleDeleteAccount: ((Result<Unit>) -> Unit) -> Unit = remember(
+        viewModel, scope, localPrefsStore, credentialManager, strings
+    ) {
+        { onResult ->
+            viewModel.deleteOwnAccount { res ->
+                if (res.isSuccess) {
+                    scope.launch { localPrefsStore.clearSensitiveUserSession() }
+                    signOut(credentialManager = credentialManager, scope = scope)
+                    viewModel.postMessage(strings.deleteAccountSuccess)
+                }
+                onResult(res)
+            }
+        }
+    }
+
+    val activeHeroCount = remember(homeBanners) {
+        homeBanners.count { it.active && it.kindEnum == HomeBannerKind.HERO }.coerceAtLeast(1)
+    }
     val homeListState = rememberLazyListState()
-    val homePagerState = rememberPagerState(pageCount = { 2 })
+    val homePagerState = rememberPagerState(pageCount = { activeHeroCount })
     val catalogListState = rememberLazyListState()
     val favoritesListState = rememberLazyListState()
     val cartListState = rememberLazyListState()
     val profileListState = rememberLazyListState()
-
-    val cartCount = cartSummary.totalItems
-    val unreadNotifCount = remember(notifications) { notifications.count { !it.read } }
-    val favoriteProducts = remember(products, favoriteIds) {
-        products.filter { favoriteIds.contains(it.id) }
-    }
-
-    GreenleafTheme(themeMode = themeMode) {
-        if (!addressOnboardingResolved) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    GreenleafBrandLogo(variant = GreenleafLogoVariant.HORIZONTAL, height = 30.dp)
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                }
-            }
-            return@GreenleafTheme
-        }
-
-        if (needsTermsReacceptance && !acceptedTermsDuringAuth) {
-            TermsAcceptanceOnboardingScreen(
-                lang = lang,
-                onLanguageChange = { viewModel.setLanguage(it) },
-                onAcceptTerms = { viewModel.acceptCurrentTerms() },
-                onSignOut = {
-                    scope.launch { localPrefsStore.clearSensitiveUserSession() }
-                    signOut(credentialManager = credentialManager, scope = scope)
-                }
-            )
-            return@GreenleafTheme
-        }
-
-        if (needsAddressOnboarding) {
-            DeliveryAddressSetupScreen(
-                lang = lang,
-                initialCity = selectedCity,
-                onLanguageChange = { viewModel.setLanguage(it) },
-                onSaveFirstAddress = { addr, onDone ->
-                    viewModel.saveOrUpdateSavedAddress(
-                        address = addr,
-                        makeDefault = true,
-                        applyToCheckout = false,
-                        onComplete = onDone
-                    )
-                },
-                onSignOut = {
-                    scope.launch { localPrefsStore.clearSensitiveUserSession() }
-                    signOut(credentialManager = credentialManager, scope = scope)
-                }
-            )
-            return@GreenleafTheme
-        }
-
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val isWideScreen = maxWidth >= 600.dp
-            val columns = when {
-                maxWidth >= 900.dp -> 4
-                maxWidth >= 600.dp -> 3
-                else -> 2
-            }
-
-            if (activeSubScreen != null) {
-                when (activeSubScreen) {
-                    is StoreDestination.ProductDetail -> {
-                        val prod = remember(products, activeSubScreen.product) {
-                            products.firstOrNull { it.id == activeSubScreen.product.id } ?: activeSubScreen.product
-                        }
-                        val cat = remember(categories, prod.categoryId) {
-                            categories.firstOrNull { it.id == prod.categoryId }
-                        }
-                        val related = remember(products, prod.id, prod.categoryId, prod.brand) {
-                            products.filter {
-                                it.id != prod.id && (it.categoryId == prod.categoryId || it.brand == prod.brand)
-                            }.take(6)
-                        }
-
-                        ProductDetailScreen(
-                            product = prod,
-                            category = cat,
-                            relatedProducts = related,
-                            lang = lang,
-                            strings = strings,
-                            isFavorite = favoriteIds.contains(prod.id),
-                            favoriteIds = favoriteIds,
-                            cartQuantity = cartQuantities[prod.id] ?: 0L,
-                            cartQuantities = cartQuantities,
-                            onBack = { viewModel.popDestination() },
-                            onToggleFavorite = { viewModel.toggleFavorite(it) },
-                            onAddToCart = { p, qty ->
-                                viewModel.addToCart(p, qty, strings.addedToCart)
-                            },
-                            onIncrementCart = { p ->
-                                viewModel.incrementProductCart(
-                                    p,
-                                    strings.stockLimitReached(p.stock.coerceIn(0L, 99L))
-                                )
-                            },
-                            onDecrementCart = { p ->
-                                viewModel.decrementProductCart(p)
-                            },
-                            onOpenCart = {
-                                while (viewModel.subScreenStack.value.isNotEmpty()) {
-                                    viewModel.popDestination()
-                                }
-                                viewModel.selectTab(3)
-                            },
-                            onProductClick = { viewModel.openDestination(StoreDestination.ProductDetail(it)) }
-                        )
-                    }
-
-                    StoreDestination.Checkout -> {
-                        CheckoutScreen(
-                            lang = lang,
-                            strings = strings,
-                            userProfile = effectiveProfile,
-                            selectedCity = defaultAddress?.city?.ifBlank { selectedCity } ?: selectedCity,
-                            cartItems = cartItems,
-                            savedAddresses = savedAddresses,
-                            pickedAddress = checkoutPickedAddress,
-                            onOpenMapPicker = {
-                                viewModel.openDestination(
-                                    StoreDestination.MapAddressPicker(
-                                        editingAddress = checkoutPickedAddress ?: defaultAddress,
-                                        applyToCheckout = true
-                                    )
-                                )
-                            },
-                            onBack = {
-                                viewModel.clearCheckoutPickedAddress()
-                                viewModel.popDestination()
-                            },
-                            onSubmitOrder = { name, phone, city, addr, delivery, store, payment, comment, cb ->
-                                viewModel.placeOrder(name, phone, city, addr, delivery, store, payment, comment) { res ->
-                                    res.onSuccess { order ->
-                                        viewModel.clearCheckoutPickedAddress()
-                                        NotificationHelper.showOrderNotification(
-                                            context = context,
-                                            title = strings.orderSuccessTitle,
-                                            body = "${order.orderNumber} • ${order.city}",
-                                            notificationId = order.orderNumber.hashCode()
-                                        )
-                                    }
-                                    cb(res)
-                                }
-                            },
-                            onOrderConfirmedNavigation = {
-                                viewModel.replaceTopDestination(StoreDestination.OrdersHistory)
-                            }
-                        )
-                    }
-
-                    StoreDestination.OrdersHistory -> {
-                        OrdersHistoryScreen(
-                            lang = lang,
-                            strings = strings,
-                            orders = myOrders,
-                            onBack = { viewModel.popDestination() },
-                            onCancelOrder = { viewModel.cancelOrder(it) }
-                        )
-                    }
-
-                    StoreDestination.Notifications -> {
-                        NotificationsScreen(
-                            lang = lang,
-                            strings = strings,
-                            notifications = notifications,
-                            onBack = { viewModel.popDestination() },
-                            onMarkRead = { viewModel.markNotificationRead(it) }
-                        )
-                    }
-
-                    StoreDestination.Support -> {
-                        SupportScreen(
-                            strings = strings,
-                            onBack = { viewModel.popDestination() },
-                            onDialError = { viewModel.postMessage(it) }
-                        )
-                    }
-
-                    StoreDestination.TermsOfService -> {
-                        LegalDocumentScreen(
-                            type = LegalDocumentType.TERMS,
-                            lang = lang,
-                            onBack = { viewModel.popDestination() }
-                        )
-                    }
-
-                    StoreDestination.PrivacyPolicy -> {
-                        LegalDocumentScreen(
-                            type = LegalDocumentType.PRIVACY,
-                            lang = lang,
-                            onBack = { viewModel.popDestination() }
-                        )
-                    }
-
-                    StoreDestination.SavedAddresses -> {
-                        SavedAddressesScreen(
-                            lang = lang,
-                            strings = strings,
-                            addresses = savedAddresses,
-                            onBack = { viewModel.popDestination() },
-                            onAddAddressOnMap = {
-                                viewModel.openDestination(
-                                    StoreDestination.MapAddressPicker(
-                                        editingAddress = null,
-                                        applyToCheckout = false
-                                    )
-                                )
-                            },
-                            onEditAddressOnMap = { addr ->
-                                viewModel.openDestination(
-                                    StoreDestination.MapAddressPicker(
-                                        editingAddress = addr,
-                                        applyToCheckout = false
-                                    )
-                                )
-                            },
-                            onSetDefaultAddress = { id ->
-                                viewModel.setDefaultSavedAddress(id)
-                            },
-                            onDeleteAddress = { id ->
-                                viewModel.deleteSavedAddress(id)
-                            }
-                        )
-                    }
-
-                    is StoreDestination.MapAddressPicker -> {
-                        InteractiveMapPickerScreen(
-                            lang = lang,
-                            strings = strings,
-                            initialAddress = activeSubScreen.editingAddress,
-                            initialCity = selectedCity,
-                            onBack = { viewModel.popDestination() },
-                            onConfirmAddress = { confirmed ->
-                                viewModel.saveOrUpdateSavedAddress(
-                                    address = confirmed,
-                                    makeDefault = confirmed.defaultAddress || savedAddresses.isEmpty(),
-                                    applyToCheckout = activeSubScreen.applyToCheckout
-                                ) {
-                                    viewModel.popDestination()
-                                }
-                            }
-                        )
-                    }
-
-                    StoreDestination.AdminDashboard -> {
-                        if (!isAdmin) {
-                            LaunchedEffect(Unit) {
-                                viewModel.popDestination()
-                            }
-                        } else {
-                            AdminDashboardScreen(
-                                lang = lang,
-                                strings = strings,
-                                products = products,
-                                categories = categories,
-                                brands = brands,
-                                orders = adminOrders,
-                                customers = adminCustomers,
-                                isSuperAdmin = isSuperAdmin,
-                                onBack = { viewModel.popDestination() },
-                                onSeedCatalog = { viewModel.adminSeedCatalog() },
-                                onSaveProduct = { prod, isNew, done -> viewModel.adminSaveProduct(prod, isNew, done) },
-                                onDeleteProduct = { viewModel.adminDeleteProduct(it) },
-                                onSaveCategory = { cat, isNew, done -> viewModel.adminSaveCategory(cat, isNew, done) },
-                                onSaveBrand = { br, isNew, done -> viewModel.adminSaveBrand(br, isNew, done) },
-                                onUpdateOrderStatus = { order, status ->
-                                    viewModel.adminUpdateOrderStatus(order, status) { ok ->
-                                        if (ok) {
-                                            NotificationHelper.showOrderNotification(
-                                                context = context,
-                                                title = "${order.orderNumber} — ${strings.statusLabel(status)}",
-                                                body = "${order.customerName} (${order.city})",
-                                                notificationId = (order.orderNumber + status.code).hashCode()
-                                            )
-                                        }
-                                    }
-                                },
-                                onToggleCustomerAdmin = { cust, makeAdmin ->
-                                    viewModel.adminToggleCustomerRole(cust, makeAdmin)
-                                },
-                                onMessage = { viewModel.postMessage(it) }
-                            )
-                        }
-                    }
-                }
-            } else {
-                val navItems = remember(strings) {
-                    listOf(
-                        Triple(strings.navHome, Icons.Rounded.Home, Icons.Rounded.Home),
-                        Triple(strings.navCatalog, Icons.Rounded.GridView, Icons.Rounded.GridView),
-                        Triple(strings.navFavorites, Icons.Rounded.Favorite, Icons.Rounded.FavoriteBorder),
-                        Triple(strings.navCart, Icons.Rounded.ShoppingBag, Icons.Rounded.ShoppingBag),
-                        Triple(strings.navProfile, Icons.Rounded.Person, Icons.Rounded.PersonOutline)
-                    )
-                }
-
-                Scaffold(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    snackbarHost = {
-                        SnackbarHost(
-                            hostState = snackbarHostState,
-                            modifier = Modifier
-                                .navigationBarsPadding()
-                                .padding(bottom = if (!isWideScreen) 86.dp else 12.dp)
-                        )
-                    },
-                    contentWindowInsets = WindowInsets.statusBars
-                ) { innerPadding ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.background)
-                            .padding(innerPadding)
-                    ) {
-                        // Single non-nested LiquidBackdropState shared cleanly across active tab & bottom nav
-                        val sharedBackdrop = rememberLiquidBackdropState()
-                        LaunchedEffect(selectedTab, products.size, favoriteIds.size, cartItems.size, cartCount) {
-                            sharedBackdrop.notifyContentChanged()
-                        }
-
-                        Row(modifier = Modifier.fillMaxSize()) {
-                            if (isWideScreen) {
-                                NavigationRail(
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
-                                ) {
-                                    navItems.forEachIndexed { index, (label, filledIcon, outlinedIcon) ->
-                                        val selected = selectedTab == index
-                                        NavigationRailItem(
-                                            selected = selected,
-                                            onClick = { viewModel.selectTab(index) },
-                                            icon = {
-                                                if (index == 3 && cartCount > 0) {
-                                                    BadgedBox(
-                                                        badge = {
-                                                            Badge(
-                                                                containerColor = MaterialTheme.colorScheme.primary,
-                                                                contentColor = MaterialTheme.colorScheme.onPrimary
-                                                            ) { Text(cartCount.toString()) }
-                                                        }
-                                                    ) {
-                                                        Icon(if (selected) filledIcon else outlinedIcon, contentDescription = label)
-                                                    }
-                                                } else {
-                                                    Icon(if (selected) filledIcon else outlinedIcon, contentDescription = label)
-                                                }
-                                            },
-                                            label = { Text(label, maxLines = 1) },
-                                            colors = NavigationRailItemDefaults.colors(
-                                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                                indicatorColor = MaterialTheme.colorScheme.primaryContainer
-                                            ),
-                                            modifier = Modifier.testTag("rail_nav_$index")
-                                        )
-                                    }
-                                }
-                            }
-
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxSize()
-                            ) {
-                                ProvideLiquidBackdrop(sharedBackdrop) {
-                                    saveableStateHolder.SaveableStateProvider("tab_$selectedTab") {
-                                        when (selectedTab) {
-                                            0 -> HomeScreen(
-                                                lang = lang,
-                                                strings = strings,
-                                                selectedCity = defaultAddress?.city?.ifBlank { selectedCity } ?: selectedCity,
-                                                categories = categories,
-                                                brands = brands,
-                                                products = products,
-                                                favoriteIds = favoriteIds,
-                                                cartQuantities = cartQuantities,
-                                                cartCount = cartCount,
-                                                unreadNotificationsCount = unreadNotifCount,
-                                                isAdmin = isAdmin,
-                                                isUsingDemoCatalog = isUsingDemoCatalog,
-                                                columns = columns,
-                                                listState = homeListState,
-                                                pagerState = homePagerState,
-                                                backdropState = sharedBackdrop,
-                                                onSelectCity = { viewModel.selectCity(it) },
-                                                onOpenSavedAddresses = { viewModel.openDestination(StoreDestination.SavedAddresses) },
-                                                onOpenSearch = { viewModel.selectTab(1) },
-                                                onOpenFavorites = { viewModel.selectTab(2) },
-                                                onOpenCart = { viewModel.selectTab(3) },
-                                                onOpenNotifications = { viewModel.openDestination(StoreDestination.Notifications) },
-                                                onOpenAdmin = {
-                                                    if (isAdmin) {
-                                                        viewModel.openDestination(StoreDestination.AdminDashboard)
-                                                    }
-                                                },
-                                                onOpenCatalogWithCategory = { catId ->
-                                                    viewModel.selectCategoryFilter(catId)
-                                                    viewModel.selectTab(1)
-                                                },
-                                                onOpenCatalogWithBrand = { brandName ->
-                                                    viewModel.selectBrandFilter(brandName)
-                                                    viewModel.selectTab(1)
-                                                },
-                                                onProductClick = { viewModel.openDestination(StoreDestination.ProductDetail(it)) },
-                                                onToggleFavorite = { viewModel.toggleFavorite(it) },
-                                                onAddToCart = { viewModel.addToCart(it, 1L, strings.addedToCart) },
-                                                onIncrementCart = { p ->
-                                                    viewModel.incrementProductCart(
-                                                        p,
-                                                        strings.stockLimitReached(p.stock.coerceIn(0L, 99L))
-                                                    )
-                                                },
-                                                onDecrementCart = { p -> viewModel.decrementProductCart(p) }
-                                            )
-
-                                            1 -> CatalogScreen(
-                                                lang = lang,
-                                                strings = strings,
-                                                categories = categories,
-                                                brands = brands,
-                                                allProducts = products,
-                                                filteredProducts = filteredProducts,
-                                                filterState = filterState,
-                                                recentSearches = recentSearches,
-                                                favoriteIds = favoriteIds,
-                                                cartQuantities = cartQuantities,
-                                                columns = columns,
-                                                listState = catalogListState,
-                                                backdropState = sharedBackdrop,
-                                                onQueryChange = { viewModel.updateSearchQuery(it) },
-                                                onCommitQuery = { viewModel.commitSearchQuery(it) },
-                                                onSelectCategory = { viewModel.selectCategoryFilter(it) },
-                                                onSelectBrand = { viewModel.selectBrandFilter(it) },
-                                                onApplyFilters = { brand, minP, maxP, disc, sort ->
-                                                    viewModel.applyFilters(brand, minP, maxP, disc, sort)
-                                                },
-                                                onClearFilters = { viewModel.clearAllFilters() },
-                                                onProductClick = { viewModel.openDestination(StoreDestination.ProductDetail(it)) },
-                                                onToggleFavorite = { viewModel.toggleFavorite(it) },
-                                                onAddToCart = { viewModel.addToCart(it, 1L, strings.addedToCart) },
-                                                onIncrementCart = { p ->
-                                                    viewModel.incrementProductCart(
-                                                        p,
-                                                        strings.stockLimitReached(p.stock.coerceIn(0L, 99L))
-                                                    )
-                                                },
-                                                onDecrementCart = { p -> viewModel.decrementProductCart(p) }
-                                            )
-
-                                            2 -> FavoritesScreen(
-                                                lang = lang,
-                                                strings = strings,
-                                                favoriteProducts = favoriteProducts,
-                                                favoriteIds = favoriteIds,
-                                                cartQuantities = cartQuantities,
-                                                columns = columns,
-                                                listState = favoritesListState,
-                                                backdropState = sharedBackdrop,
-                                                onBrowseCatalog = { viewModel.selectTab(1) },
-                                                onProductClick = { viewModel.openDestination(StoreDestination.ProductDetail(it)) },
-                                                onToggleFavorite = { viewModel.toggleFavorite(it) },
-                                                onAddToCart = { viewModel.addToCart(it, 1L, strings.addedToCart) },
-                                                onIncrementCart = { p ->
-                                                    viewModel.incrementProductCart(
-                                                        p,
-                                                        strings.stockLimitReached(p.stock.coerceIn(0L, 99L))
-                                                    )
-                                                },
-                                                onDecrementCart = { p -> viewModel.decrementProductCart(p) }
-                                            )
-
-                                            3 -> CartScreen(
-                                                lang = lang,
-                                                strings = strings,
-                                                cartItems = cartItems,
-                                                cartSummary = cartSummary,
-                                                listState = cartListState,
-                                                backdropState = sharedBackdrop,
-                                                onUpdateQuantity = { item, qty ->
-                                                    viewModel.updateCartQuantity(item, qty)
-                                                },
-                                                onRemoveItem = { viewModel.removeFromCart(it) },
-                                                onBrowseCatalog = { viewModel.selectTab(1) },
-                                                onProceedToCheckout = { viewModel.openDestination(StoreDestination.Checkout) }
-                                            )
-
-                                            4 -> ProfileScreen(
-                                                lang = lang,
-                                                themeMode = themeMode,
-                                                strings = strings,
-                                                userProfile = effectiveProfile,
-                                                userEmail = userEmail,
-                                                userName = userName,
-                                                ordersCount = myOrders.size,
-                                                favoritesCount = favoriteIds.size,
-                                                unreadNotifications = unreadNotifCount,
-                                                savedAddressesCount = savedAddresses.size,
-                                                isAdmin = isAdmin,
-                                                isSuperAdmin = isSuperAdmin,
-                                                listState = profileListState,
-                                                backdropState = sharedBackdrop,
-                                                onLanguageChange = { viewModel.setLanguage(it) },
-                                                onThemeChange = { viewModel.setThemeMode(it) },
-                                                onSaveProfile = { name, phone, city, addr, addrs, cb ->
-                                                    viewModel.updateProfile(name, phone, city, addr, addrs, cb)
-                                                },
-                                                onOpenOrders = { viewModel.openDestination(StoreDestination.OrdersHistory) },
-                                                onOpenSavedAddresses = { viewModel.openDestination(StoreDestination.SavedAddresses) },
-                                                onOpenFavorites = { viewModel.selectTab(2) },
-                                                onOpenNotifications = { viewModel.openDestination(StoreDestination.Notifications) },
-                                                onOpenSupport = { viewModel.openDestination(StoreDestination.Support) },
-                                                onOpenTerms = { viewModel.openDestination(StoreDestination.TermsOfService) },
-                                                onOpenPrivacy = { viewModel.openDestination(StoreDestination.PrivacyPolicy) },
-                                                onOpenAdminPanel = {
-                                                    if (isAdmin) {
-                                                        viewModel.openDestination(StoreDestination.AdminDashboard)
-                                                    }
-                                                },
-                                                onDeleteAccount = { onResult ->
-                                                    viewModel.deleteOwnAccount { res ->
-                                                        if (res.isSuccess) {
-                                                            scope.launch { localPrefsStore.clearSensitiveUserSession() }
-                                                            signOut(credentialManager = credentialManager, scope = scope)
-                                                            viewModel.postMessage(strings.deleteAccountSuccess)
-                                                        }
-                                                        onResult(res)
-                                                    }
-                                                },
-                                                onSignOut = {
-                                                    scope.launch { localPrefsStore.clearSensitiveUserSession() }
-                                                    signOut(credentialManager = credentialManager, scope = scope)
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        if (!isWideScreen) {
-                            FloatingLiquidBottomNav(
-                                items = navItems,
-                                selectedIndex = selectedTab,
-                                cartCount = cartCount,
-                                backdropState = sharedBackdrop,
-                                onSelect = { viewModel.selectTab(it) },
-                                modifier = Modifier.align(Alignment.BottomCenter)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FloatingLiquidBottomNav(
-    items: List<Triple<String, ImageVector, ImageVector>>,
-    selectedIndex: Int,
-    cartCount: Int,
-    backdropState: LiquidBackdropState,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center
+    val scrollStates = remember(
+        homeListState, homePagerState, catalogListState,
+        favoritesListState, cartListState, profileListState
     ) {
-        LiquidGlassSurface(
-            modifier = Modifier
-                .widthIn(max = 520.dp)
-                .fillMaxWidth(),
-            shape = RoundedCornerShape(28.dp),
-            elevation = 10.dp,
-            alpha = 0.78f,
-            blurRadius = 24.dp,
-            backdropState = backdropState
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                items.forEachIndexed { index, (label, filledIcon, outlinedIcon) ->
-                    val selected = selectedIndex == index
-                    val pillColor by animateColorAsState(
-                        targetValue = if (selected) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f)
-                        } else {
-                            Color.Transparent
-                        },
-                        label = "nav_pill_bg"
-                    )
-                    val contentColor by animateColorAsState(
-                        targetValue = if (selected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        label = "nav_item_fg"
-                    )
+        StoreTabScrollStates(
+            homeListState = homeListState,
+            homePagerState = homePagerState,
+            catalogListState = catalogListState,
+            favoritesListState = favoritesListState,
+            cartListState = cartListState,
+            profileListState = profileListState
+        )
+    }
 
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 52.dp)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(pillColor)
-                            .clickable { onSelect(index) }
-                            .padding(horizontal = 4.dp, vertical = 6.dp)
-                            .testTag("bottom_nav_$index"),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        if (index == 3 && cartCount > 0) {
-                            BadgedBox(
-                                badge = {
-                                    Badge(
-                                        containerColor = MaterialTheme.colorScheme.primary,
-                                        contentColor = MaterialTheme.colorScheme.onPrimary
-                                    ) {
-                                        Text(cartCount.toString())
+    val saveableStateHolder = rememberSaveableStateHolder()
+    val unreadNotifCount = remember(notifications) { notifications.count { !it.read } }
+    val effectiveCity = defaultAddress?.city?.ifBlank { selectedCity } ?: selectedCity
+
+    val navItems = remember(strings) {
+        listOf(
+            StoreNavItem(strings.navHome, Icons.Rounded.Home, Icons.Rounded.Home),
+            StoreNavItem(strings.navCatalog, Icons.Rounded.GridView, Icons.Rounded.GridView),
+            StoreNavItem(strings.navFavorites, Icons.Rounded.Favorite, Icons.Rounded.FavoriteBorder),
+            StoreNavItem(strings.navCart, Icons.Rounded.ShoppingBag, Icons.Rounded.ShoppingBag),
+            StoreNavItem(strings.navProfile, Icons.Rounded.Person, Icons.Rounded.PersonOutline)
+        )
+    }
+
+    GreenleafTheme(themeMode = ThemeMode.LIGHT) {
+        StoreOnboardingGate(
+            lang = lang,
+            selectedCity = selectedCity,
+            addressOnboardingResolved = addressOnboardingResolved,
+            needsTermsReacceptance = needsTermsReacceptance,
+            needsAddressOnboarding = needsAddressOnboarding,
+            acceptedTermsDuringAuth = acceptedTermsDuringAuth,
+            onLanguageChange = viewModel::setLanguage,
+            onAcceptTerms = { viewModel.acceptCurrentTerms() },
+            onSaveFirstAddress = { addr, onDone ->
+                viewModel.saveOrUpdateSavedAddress(
+                    address = addr,
+                    makeDefault = true,
+                    applyToCheckout = false,
+                    onComplete = onDone
+                )
+            },
+            onSignOut = handleSignOut,
+            needsNameSetup = needsNameSetup,
+            initialFullName = candidateFullName,
+            onSaveFullName = viewModel::saveFullName
+        ) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val isWideScreen = maxWidth >= 600.dp
+                val columns = when {
+                    maxWidth >= 900.dp -> 4
+                    maxWidth >= 600.dp -> 3
+                    else -> 2
+                }
+
+                if (activeSubScreen != null) {
+                    MainSubScreenHost(
+                        destination = activeSubScreen,
+                        viewModel = viewModel,
+                        context = context,
+                        lang = lang,
+                        strings = strings,
+                        effectiveProfile = effectiveProfile,
+                        selectedCity = selectedCity,
+                        savedAddresses = savedAddresses,
+                        defaultAddress = defaultAddress,
+                        checkoutPickedAddress = checkoutPickedAddress,
+                        catalogState = catalogState,
+                        cartFavState = cartFavState,
+                        notifications = notifications,
+                        myOrders = myOrders,
+                        allReviews = allReviews,
+                        myReviews = myReviews,
+                        adminOrders = adminOrders,
+                        adminCustomers = adminCustomers,
+                        isAdmin = isAdmin,
+                        isSuperAdmin = isSuperAdmin,
+                        localAvatarPath = localAvatarPath,
+                        localBirthDate = localBirthDate,
+                        localGenderCode = localGenderCode,
+                        userEmail = userEmail,
+                        onSignOut = handleSignOut
+                    )
+                } else {
+                    Scaffold(
+                        containerColor = MaterialTheme.colorScheme.background,
+                        snackbarHost = {
+                            SnackbarHost(
+                                hostState = snackbarHostState,
+                                modifier = Modifier
+                                    .navigationBarsPadding()
+                                    .padding(bottom = if (!isWideScreen) 86.dp else 12.dp)
+                            )
+                        },
+                        contentWindowInsets = WindowInsets.statusBars
+                    ) { innerPadding ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.background)
+                                .padding(innerPadding)
+                        ) {
+                            val sharedBackdrop = rememberLiquidBackdropState()
+
+                            Row(modifier = Modifier.fillMaxSize()) {
+                                if (isWideScreen) {
+                                    MainNavigationRail(
+                                        items = navItems,
+                                        selectedTab = selectedTab,
+                                        cartCount = cartFavState.cartCount,
+                                        onSelect = viewModel::selectTab
+                                    )
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxSize()
+                                ) {
+                                    ProvideLiquidBackdrop(sharedBackdrop) {
+                                        MainTabHost(
+                                            selectedTab = selectedTab,
+                                            saveableStateHolder = saveableStateHolder,
+                                            viewModel = viewModel,
+                                            lang = lang,
+                                            strings = strings,
+                                            effectiveCity = effectiveCity,
+                                            effectiveProfile = effectiveProfile,
+                                            userEmail = userEmail,
+                                            userName = userName,
+                                            ordersCount = myOrders.size,
+                                            unreadNotifCount = unreadNotifCount,
+                                            myReviewsCount = myReviews.size,
+                                            savedAddressesCount = savedAddresses.size,
+                                            isAdmin = isAdmin,
+                                            isSuperAdmin = isSuperAdmin,
+                                            columns = columns,
+                                            catalogState = catalogState,
+                                            cartFavState = cartFavState,
+                                            scrollStates = scrollStates,
+                                            backdropState = sharedBackdrop,
+                                            productActions = productActions,
+                                            onDeleteAccount = handleDeleteAccount,
+                                            onSignOut = handleSignOut,
+                                            localAvatarPath = localAvatarPath
+                                        )
                                     }
                                 }
-                            ) {
-                                Icon(
-                                    imageVector = if (selected) filledIcon else outlinedIcon,
-                                    contentDescription = label,
-                                    tint = contentColor,
-                                    modifier = Modifier.size(22.dp)
+                            }
+
+                            if (!isWideScreen) {
+                                FloatingLiquidBottomNav(
+                                    items = navItems,
+                                    selectedIndex = selectedTab,
+                                    cartCount = cartFavState.cartCount,
+                                    backdropState = sharedBackdrop,
+                                    onSelect = viewModel::selectTab,
+                                    modifier = Modifier.align(Alignment.BottomCenter)
                                 )
                             }
-                        } else {
-                            Icon(
-                                imageVector = if (selected) filledIcon else outlinedIcon,
-                                contentDescription = label,
-                                tint = contentColor,
-                                modifier = Modifier.size(22.dp)
-                            )
                         }
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = contentColor,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
+                }
+
+                if (needsPermissionOnboarding && activeSubScreen == null) {
+                    PostLoginPermissionOnboardingFlow(
+                        strings = strings,
+                        onCompleted = viewModel::markPermissionOnboardingDone
+                    )
                 }
             }
         }

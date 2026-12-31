@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/ic_launcher_official"
+        android:drawable="@drawable/ic_launcher_taven_indigo"
         android:gravity="center" />
 </layer-list>

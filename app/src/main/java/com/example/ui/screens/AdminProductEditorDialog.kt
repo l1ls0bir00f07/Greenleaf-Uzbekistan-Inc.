@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -46,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +57,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.BuildConfig
 import com.example.data.AppLanguage
 import com.example.data.BrandItem
 import com.example.data.CategoryItem
@@ -62,8 +65,13 @@ import com.example.data.FeaturedTag
 import com.example.data.ProductItem
 import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.ProductVisual
+import com.example.ui.components.TavenSwitch
 import com.example.ui.i18n.AppStrings
 import com.example.util.ImageStorageHelper
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -107,17 +115,38 @@ fun AdminProductEditorDialog(
     var newSpecKey by remember { mutableStateOf("") }
     var newSpecValue by remember { mutableStateOf("") }
 
+    val scope = rememberCoroutineScope()
     var catExpanded by remember { mutableStateOf(false) }
     var brandExpanded by remember { mutableStateOf(false) }
+    var isUploadingImage by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            val savedPath = ImageStorageHelper.copyPickedImageToInternalStorage(context, uri)
-            if (savedPath != null) {
-                imageUrl = savedPath
+            isUploadingImage = true
+            errorMsg = null
+            scope.launch {
+                val idToken = runCatching {
+                    Firebase.auth.currentUser?.getIdToken(false)?.await()?.token
+                }.getOrNull()
+                val uploadRes = ImageStorageHelper.uploadProductImageToCloud(
+                    context = context,
+                    sourceUri = uri,
+                    backendBaseUrl = BuildConfig.GREENLEAF_BACKEND_BASE_URL,
+                    idToken = idToken
+                )
+                isUploadingImage = false
+                uploadRes
+                    .onSuccess { cloudUrl -> imageUrl = cloudUrl }
+                    .onFailure {
+                        errorMsg = if (lang == AppLanguage.UZ) {
+                            "Rasmni bulutga yuklab bo‘lmadi. Internetni tekshiring yoki HTTPS havola kiriting."
+                        } else {
+                            "Не удалось загрузить фото в облако. Проверьте интернет или вставьте HTTPS-ссылку."
+                        }
+                    }
             }
         }
     }
@@ -178,14 +207,24 @@ fun AdminProductEditorDialog(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                 )
                             },
+                            enabled = !isUploadingImage,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
                         ) {
-                            Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(strings.pickPhoto)
+                            if (isUploadingImage) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(if (lang == AppLanguage.UZ) "Yuklanmoqda..." else "Загрузка...")
+                            } else {
+                                Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(strings.pickPhoto)
+                            }
                         }
                         if (imageUrl.isNotBlank()) {
                             OutlinedButton(
@@ -198,6 +237,18 @@ fun AdminProductEditorDialog(
                         }
                     }
                 }
+
+                OutlinedTextField(
+                    value = imageUrl,
+                    onValueChange = {
+                        imageUrl = it
+                        errorMsg = null
+                    },
+                    label = { Text(if (lang == AppLanguage.UZ) "Rasm havolasi (HTTPS)" else "Ссылка на фото (HTTPS)") },
+                    placeholder = { Text("https://...") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
 
                 // Preset Image Keys
                 FlowRow(
@@ -407,7 +458,7 @@ fun AdminProductEditorDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("Активен в каталоге", style = MaterialTheme.typography.bodyLarge)
-                    Switch(checked = active, onCheckedChange = { active = it })
+                    TavenSwitch(checked = active, onCheckedChange = { active = it })
                 }
 
                 if (errorMsg != null) {
@@ -423,6 +474,19 @@ fun AdminProductEditorDialog(
                             errorMsg = "Введите название и цену > 0 UZS"
                             return@Button
                         }
+                        val trimmedUrl = imageUrl.trim()
+                        val safeCloudUrl = if (trimmedUrl.isEmpty()) {
+                            null
+                        } else {
+                            ImageStorageHelper.sanitizeCloudImageUrl(trimmedUrl) ?: run {
+                                errorMsg = if (lang == AppLanguage.UZ) {
+                                    "Faqat bulutli HTTPS/HTTP rasm havolasi ruxsat etiladi."
+                                } else {
+                                    "Укажите облачную HTTPS/HTTP ссылку на фото (локальные пути не синхронизируются)."
+                                }
+                                return@Button
+                            }
+                        }
                         val item = ProductItem(
                             id = existingProduct?.id ?: "",
                             nameRu = nameRu.trim(),
@@ -436,7 +500,7 @@ fun AdminProductEditorDialog(
                             stock = stock,
                             popularity = existingProduct?.popularity ?: 80L,
                             imageKey = imageKey,
-                            imageUrl = imageUrl.ifBlank { null },
+                            imageUrl = safeCloudUrl,
                             specs = specsList.toList(),
                             featuredTag = featuredTag.code,
                             active = active,
@@ -444,6 +508,7 @@ fun AdminProductEditorDialog(
                         )
                         onSave(item, isNew)
                     },
+                    enabled = !isUploadingImage,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()

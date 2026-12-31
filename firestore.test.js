@@ -601,3 +601,93 @@ test("RBAC strict hierarchy: SUPER_ADMIN immutable, ADMIN cannot promote/demote 
   );
 });
 
+test("Reviews: signed-in read, owner create/update with immutable fields, cross-user tamper denied, owner or admin delete", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const admDb = adminContext().firestore();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const now = pastDate(4000);
+  const reviewId = `rev_${ALICE_UID}_prod_1`;
+
+  await assertFails(unauthDb.collection("reviews").get());
+
+  // Cannot create review impersonating another user
+  await assertFails(
+    bobDb.collection("reviews").doc("rev_spoof").set({
+      productId: "prod_1",
+      productNameRu: "Крем",
+      productNameUz: "Krem",
+      userId: ALICE_UID,
+      authorName: "Spoof",
+      rating: 5,
+      comment: "Fake",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Valid owner create
+  await assertSucceeds(
+    aliceDb.collection("reviews").doc(reviewId).set({
+      productId: "prod_1",
+      productNameRu: "Крем",
+      productNameUz: "Krem",
+      userId: ALICE_UID,
+      authorName: "Alice",
+      rating: 5,
+      comment: "Отличный крем",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Signed-in user can read reviews
+  await assertSucceeds(bobDb.collection("reviews").get());
+
+  // Cross-user update and delete denied
+  await assertFails(
+    bobDb.collection("reviews").doc(reviewId).update({
+      rating: 1,
+      comment: "Spam",
+      updatedAt: pastDate(1000),
+    })
+  );
+  await assertFails(bobDb.collection("reviews").doc(reviewId).delete());
+
+  // Owner cannot change immutable productId or userId
+  await assertFails(
+    aliceDb.collection("reviews").doc(reviewId).update({
+      productId: "prod_2",
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  // Owner valid update
+  await assertSucceeds(
+    aliceDb.collection("reviews").doc(reviewId).update({
+      rating: 4,
+      comment: "Обновлённый отзыв",
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  // Owner or admin can delete
+  await assertSucceeds(aliceDb.collection("reviews").doc(reviewId).delete());
+
+  await assertSucceeds(
+    bobDb.collection("reviews").doc("rev_bob_prod_1").set({
+      productId: "prod_1",
+      productNameRu: "Крем",
+      productNameUz: "Krem",
+      userId: BOB_UID,
+      authorName: "Bob",
+      rating: 2,
+      comment: "Admin can moderate",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(admDb.collection("reviews").doc("rev_bob_prod_1").delete());
+});
+
+

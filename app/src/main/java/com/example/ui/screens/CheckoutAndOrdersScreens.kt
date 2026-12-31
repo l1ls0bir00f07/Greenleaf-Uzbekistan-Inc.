@@ -69,6 +69,7 @@ import com.example.data.PaymentMethod
 import com.example.data.UserProfile
 import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.OrderStatusChip
+import com.example.ui.components.TavenPayButton
 import com.example.ui.i18n.AppStrings
 import com.example.util.formatTimestamp
 import com.example.util.formatUzPhoneHint
@@ -535,7 +536,10 @@ fun CheckoutScreen(
             }
 
             item {
-                Button(
+                TavenPayButton(
+                    text = strings.confirmOrderBtn,
+                    enabled = cartItems.isNotEmpty(),
+                    isLoading = isSubmitting,
                     onClick = {
                         validationError = when {
                             fullName.trim().length < 2 -> strings.fullNameLabel
@@ -543,7 +547,7 @@ fun CheckoutScreen(
                             deliveryMethod == DeliveryMethod.DELIVERY && (city.isBlank() || address.trim().length < 5) -> strings.checkoutAddressRequired
                             else -> null
                         }
-                        if (validationError != null) return@Button
+                        if (validationError != null) return@TavenPayButton
 
                         isSubmitting = true
                         onSubmitOrder(
@@ -561,23 +565,10 @@ fun CheckoutScreen(
                             result.onFailure { validationError = it.localizedMessage ?: "Order failed" }
                         }
                     },
-                    enabled = !isSubmitting && cartItems.isNotEmpty(),
-                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 54.dp)
                         .testTag("confirm_order_button")
-                ) {
-                    if (isSubmitting) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(22.dp),
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            strokeWidth = 2.dp
-                        )
-                    } else {
-                        Text(strings.confirmOrderBtn, style = MaterialTheme.typography.labelLarge)
-                    }
-                }
+                )
             }
         }
     }

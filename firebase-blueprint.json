@@ -168,6 +168,46 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "orderNumber", "customerName", "customerPhone", "city", "address", "deliveryMethod", "pickupStore", "paymentMethod", "paymentStatus", "comment", "items", "subtotalUzs", "deliveryFeeUzs", "totalUzs", "status", "createdAt", "updatedAt"]
+    },
+    "HomeBanner": {
+      "title": "HomeBanner",
+      "description": "Admin-customizable hero banner slide or announcement shown on the Home screen",
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "enum": ["hero", "announcement"] },
+        "titleRu": { "type": "string" },
+        "titleUz": { "type": "string" },
+        "subtitleRu": { "type": "string" },
+        "subtitleUz": { "type": "string" },
+        "ctaLabelRu": { "type": "string" },
+        "ctaLabelUz": { "type": "string" },
+        "imageKey": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "targetType": { "type": "string", "enum": ["catalog", "category", "brand", "product"] },
+        "targetValue": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["kind", "titleRu", "titleUz", "subtitleRu", "subtitleUz", "ctaLabelRu", "ctaLabelUz", "imageKey", "targetType", "targetValue", "sortOrder", "active", "createdAt", "updatedAt"]
+    },
+    "ProductReview": {
+      "title": "ProductReview",
+      "description": "Authenticated customer product rating and review",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string" },
+        "productNameRu": { "type": "string" },
+        "productNameUz": { "type": "string" },
+        "userId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "rating": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "comment": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "productNameRu", "productNameUz", "userId", "authorName", "rating", "comment", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -206,6 +246,14 @@
     "/orders/{orderId}": {
       "schema": { "$ref": "#/entities/Order" },
       "description": "Customer orders and statuses"
+    },
+    "/home_banners/{bannerId}": {
+      "schema": { "$ref": "#/entities/HomeBanner" },
+      "description": "Manageable Home screen hero banners and announcements"
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/ProductReview" },
+      "description": "Customer product reviews and 1-5 star ratings"
     }
   }
 }

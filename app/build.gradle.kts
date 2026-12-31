@@ -42,6 +42,7 @@ android {
 
   buildTypes {
     release {
+      isDebuggable = true
       isCrunchPngs = false
       isMinifyEnabled = true
       isShrinkResources = true

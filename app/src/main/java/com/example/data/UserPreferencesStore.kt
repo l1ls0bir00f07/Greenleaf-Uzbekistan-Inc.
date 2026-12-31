@@ -30,7 +30,14 @@ data class UserPreferencesSnapshot(
     val acceptedTermsVersion: String? = null,
     val acceptedTermsAt: String? = null,
     val cachedAddressesUid: String? = null,
-    val cachedAddresses: List<SavedAddress> = emptyList()
+    val cachedAddresses: List<SavedAddress> = emptyList(),
+    val permissionOnboardingDoneUid: String? = null,
+    val localProfileMetaUid: String? = null,
+    val localAvatarPath: String? = null,
+    val localBirthDate: String? = null,
+    val localGenderCode: String? = null,
+    val deletionScheduledUid: String? = null,
+    val deletionScheduledAtMs: Long? = null
 )
 
 class UserPreferencesStore(context: Context) {
@@ -50,6 +57,10 @@ class UserPreferencesStore(context: Context) {
         val ACCEPTED_TERMS_AT = stringPreferencesKey("accepted_terms_at")
         val CACHED_ADDR_UID = stringPreferencesKey("cached_addresses_uid")
         val CACHED_ADDR_JSON = stringPreferencesKey("cached_addresses_json")
+        val PERM_ONBOARDING_DONE_UID = stringPreferencesKey("perm_onboarding_done_uid")
+        val PROFILE_META_JSON = stringPreferencesKey("profile_meta_by_uid")
+        val DELETION_SCHEDULE_UID = stringPreferencesKey("deletion_schedule_uid")
+        val DELETION_SCHEDULE_AT = stringPreferencesKey("deletion_schedule_at_ms")
     }
 
     val preferencesFlow: Flow<UserPreferencesSnapshot> = dataStore.data
@@ -75,6 +86,11 @@ class UserPreferencesStore(context: Context) {
                 ?.takeIf { it.isNotBlank() }
             val cachedCart = decodeCartItems(SecurePiiCipher.decrypt(prefs[Keys.CACHED_CART_JSON].orEmpty()))
             val cachedAddrs = decodeAddresses(SecurePiiCipher.decrypt(prefs[Keys.CACHED_ADDR_JSON].orEmpty()))
+            val metaRaw = SecurePiiCipher.decrypt(prefs[Keys.PROFILE_META_JSON].orEmpty())
+            val metaObj = runCatching {
+                if (metaRaw.isBlank()) null else JSONObject(metaRaw)
+            }.getOrNull()
+            val delAt = prefs[Keys.DELETION_SCHEDULE_AT]?.toLongOrNull()
             UserPreferencesSnapshot(
                 languageCode = prefs[Keys.LANGUAGE],
                 themeModeCode = prefs[Keys.THEME_MODE],
@@ -88,7 +104,14 @@ class UserPreferencesStore(context: Context) {
                 acceptedTermsVersion = prefs[Keys.ACCEPTED_TERMS_VERSION],
                 acceptedTermsAt = decryptedTermsAt,
                 cachedAddressesUid = prefs[Keys.CACHED_ADDR_UID],
-                cachedAddresses = cachedAddrs
+                cachedAddresses = cachedAddrs,
+                permissionOnboardingDoneUid = prefs[Keys.PERM_ONBOARDING_DONE_UID],
+                localProfileMetaUid = metaObj?.optString("uid")?.takeIf { it.isNotBlank() },
+                localAvatarPath = metaObj?.optString("avatarPath")?.takeIf { it.isNotBlank() },
+                localBirthDate = metaObj?.optString("birthDate")?.takeIf { it.isNotBlank() },
+                localGenderCode = metaObj?.optString("genderCode")?.takeIf { it.isNotBlank() },
+                deletionScheduledUid = prefs[Keys.DELETION_SCHEDULE_UID],
+                deletionScheduledAtMs = delAt
             )
         }
 
@@ -169,6 +192,53 @@ class UserPreferencesStore(context: Context) {
         dataStore.edit { prefs ->
             prefs[Keys.CACHED_CART_UID] = uid
             prefs[Keys.CACHED_CART_JSON] = encryptedJson
+        }
+    }
+
+    suspend fun savePermissionOnboardingDone(uid: String) {
+        dataStore.edit { prefs ->
+            prefs[Keys.PERM_ONBOARDING_DONE_UID] = uid
+        }
+    }
+
+    suspend fun saveLocalProfileMeta(
+        uid: String,
+        avatarPath: String?,
+        birthDate: String?,
+        genderCode: String?
+    ) {
+        val obj = JSONObject()
+            .put("uid", uid)
+            .put("avatarPath", avatarPath.orEmpty())
+            .put("birthDate", birthDate.orEmpty())
+            .put("genderCode", genderCode.orEmpty())
+        val encrypted = SecurePiiCipher.encrypt(obj.toString())
+        dataStore.edit { prefs ->
+            prefs[Keys.PROFILE_META_JSON] = encrypted
+        }
+    }
+
+    suspend fun loadLocalProfileMetaForUid(uid: String, snap: UserPreferencesSnapshot): Triple<String?, String?, String?> {
+        return Triple(snap.localAvatarPath, snap.localBirthDate, snap.localGenderCode)
+    }
+
+    suspend fun saveDeletionSchedule(uid: String, scheduledAtMs: Long) {
+        dataStore.edit { prefs ->
+            prefs[Keys.DELETION_SCHEDULE_UID] = uid
+            prefs[Keys.DELETION_SCHEDULE_AT] = scheduledAtMs.toString()
+        }
+    }
+
+    suspend fun clearDeletionSchedule() {
+        dataStore.edit { prefs ->
+            prefs.remove(Keys.DELETION_SCHEDULE_UID)
+            prefs.remove(Keys.DELETION_SCHEDULE_AT)
+        }
+    }
+
+    suspend fun clearProfileMeta() {
+        dataStore.edit { prefs ->
+            prefs.remove(Keys.PROFILE_META_JSON)
         }
     }
 

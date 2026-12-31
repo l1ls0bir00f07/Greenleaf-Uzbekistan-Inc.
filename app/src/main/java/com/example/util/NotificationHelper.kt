@@ -18,7 +18,7 @@ object NotificationHelper {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Greenleaf Orders",
+                "TAVEN Orders",
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
                 description = "Order confirmation and delivery status updates"

@@ -1,6 +1,6 @@
 {
-  "name": "Greenleaf UZ",
-  "description": "Modern botanical e-commerce shopping and inventory management app for Greenleaf Uzbekistan.",
+  "name": "TAVEN",
+  "description": "Shop smarter. Live better. Modern e-commerce shopping and inventory management app by TAVEN.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

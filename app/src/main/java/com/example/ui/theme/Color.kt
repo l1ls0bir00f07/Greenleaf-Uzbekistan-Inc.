@@ -2,27 +2,58 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// GREENLEAF Eco-Friendly Light Botanical Palette
-val GreenleafPrimaryGreen = Color(0xFF65A879)
-val GreenleafSoftGreen = Color(0xFF8FC69A)
-val GreenleafLightSage = Color(0xFFC5DFC5)
-val GreenleafVeryLightGreen = Color(0xFFEAF4E9)
-val GreenleafBackground = Color(0xFFF8FBF7)
-val GreenleafSecondaryBg = Color(0xFFF0F6EF)
-val GreenleafWhite = Color(0xFFFFFFFF)
-val GreenleafTextPrimary = Color(0xFF28382C)
-val GreenleafTextSecondary = Color(0xFF78877A)
-val GreenleafOutline = Color(0xFFD9E7D8)
-val GreenleafError = Color(0xFFC94A4A)
-val GreenleafDeepMintAccent = Color(0xFF4F9365)
+// TAVEN 2.0 Flagship Light Palette
+// Pure White Canvas • Electric Cobalt Indigo • Sky Cyan Prism • Warm Coral Pop
+val TavenWhite = Color(0xFFFFFFFF)
+val TavenSurfaceSoft = Color(0xFFF5F6FA)        // Airy cool-neutral grouped surface
+val TavenSurfaceMuted = Color(0xFFECEEF5)       // Subtle muted pill/divider surface
+val TavenOutlineLight = Color(0xFFE2E6F0)       // Crisp hairline border
 
-// Soft Eco Dark Theme Palette (Balanced & Readable)
-val GreenleafDarkBg = Color(0xFF131B15)
-val GreenleafDarkSurface = Color(0xFF1B261E)
-val GreenleafDarkSurfaceVariant = Color(0xFF243328)
-val GreenleafDarkPrimary = Color(0xFF7BC08E)
-val GreenleafDarkOnPrimary = Color(0xFF102416)
-val GreenleafDarkTextPrimary = Color(0xFFEDF4ED)
-val GreenleafDarkTextSecondary = Color(0xFFA3B3A5)
-val GreenleafDarkOutline = Color(0xFF334637)
-val GreenleafDarkSoftGreen = Color(0xFF9BD0A6)
+val TavenIndigo = Color(0xFF4244E6)             // Signature Electric Cobalt Indigo
+val TavenIndigoDeep = Color(0xFF2D2FB8)         // High-contrast deep indigo ink on soft pills
+val TavenViolet = Color(0xFF6D5AE6)             // Modern indigo-violet gradient companion
+val TavenIndigoSoft = Color(0xFFEEF0FF)         // Airy periwinkle-indigo pill fill
+val TavenIndigoBorder = Color(0xFFD5D9FF)       // Subtle periwinkle hairline border
+
+val TavenSkyCyan = Color(0xFF22B8F0)            // Vibrant sky cyan logo facet & highlight
+val TavenSkySoft = Color(0xFFE6F6FE)            // Soft sky tint
+val TavenCoral = Color(0xFFFF5A5F)              // Trendy sunset coral for discounts & favorites
+val TavenCoralSoft = Color(0xFFFFEFF0)          // Soft coral badge fill
+val TavenTelegramBlue = Color(0xFF229ED9)       // Authentic Telegram brand blue
+val TavenTelegramSoft = Color(0xFFE9F5FC)       // Soft Telegram tint
+val TavenStarAmber = Color(0xFFF59E0B)          // Warm marketplace review star
+
+val TavenObsidian = Color(0xFF111318)           // Crisp luxury neutral primary ink
+val TavenMutedText = Color(0xFF646A78)          // Balanced secondary ink
+val TavenError = Color(0xFFE5484D)              // Clean modern red
+val TavenErrorSoft = Color(0xFFFFEFEF)          // Soft error container
+val TavenSuccess = Color(0xFF12A150)            // Crisp positive status green
+val TavenSuccessSoft = Color(0xFFE8F7EE)        // Soft positive status fill
+
+// Optical Liquid Glass chromatic dispersion tints (tuned for Electric Indigo + Sky + Rose)
+val GlassCyanTint = Color(0xFF6BD8FF)
+val GlassMintTint = Color(0xFF8BE5E8)
+val GlassLavenderTint = Color(0xFFB3B0FF)
+val GlassPeachTint = Color(0xFFFFC1D3)
+
+// Semantic compatibility aliases mapped to the new Electric Cobalt Indigo palette
+val TavenForestGreen = TavenIndigo
+val TavenForestGreenDeep = TavenIndigoDeep
+val TavenMintSoft = TavenIndigoSoft
+val TavenMintBorder = TavenIndigoBorder
+val TavenLimeAccent = TavenSkyCyan
+val TavenLimeSoft = TavenSkySoft
+val TavenCharcoal = TavenObsidian
+
+val GreenleafPrimaryGreen = TavenIndigo
+val GreenleafSoftGreen = TavenSkyCyan
+val GreenleafLightSage = TavenIndigoBorder
+val GreenleafVeryLightGreen = TavenIndigoSoft
+val GreenleafBackground = TavenWhite
+val GreenleafSecondaryBg = TavenSurfaceSoft
+val GreenleafWhite = TavenWhite
+val GreenleafTextPrimary = TavenObsidian
+val GreenleafTextSecondary = TavenMutedText
+val GreenleafOutline = TavenOutlineLight
+val GreenleafError = TavenError
+val GreenleafDeepMintAccent = TavenIndigoDeep

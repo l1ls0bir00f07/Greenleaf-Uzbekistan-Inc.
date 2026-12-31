@@ -1,105 +1,83 @@
 package com.example.ui.theme
 
 import android.app.Activity
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.example.data.ThemeMode
 
-private val GreenleafLightColorScheme = lightColorScheme(
-    primary = GreenleafPrimaryGreen,
-    onPrimary = GreenleafWhite,
-    primaryContainer = GreenleafVeryLightGreen,
-    onPrimaryContainer = GreenleafTextPrimary,
-    secondary = GreenleafSoftGreen,
-    onSecondary = GreenleafTextPrimary,
-    secondaryContainer = GreenleafSecondaryBg,
-    onSecondaryContainer = GreenleafTextPrimary,
-    tertiary = GreenleafDeepMintAccent,
-    onTertiary = GreenleafWhite,
-    tertiaryContainer = GreenleafLightSage,
-    onTertiaryContainer = GreenleafTextPrimary,
-    background = GreenleafBackground,
-    onBackground = GreenleafTextPrimary,
-    surface = GreenleafWhite,
-    onSurface = GreenleafTextPrimary,
-    surfaceVariant = GreenleafSecondaryBg,
-    onSurfaceVariant = GreenleafTextSecondary,
-    outline = GreenleafOutline,
-    outlineVariant = GreenleafOutline,
-    error = GreenleafError,
-    onError = GreenleafWhite
+private val TavenLightColorScheme = lightColorScheme(
+    primary = TavenIndigo,
+    onPrimary = TavenWhite,
+    primaryContainer = TavenIndigoSoft,
+    onPrimaryContainer = TavenIndigoDeep,
+    secondary = TavenSkyCyan,
+    onSecondary = TavenObsidian,
+    secondaryContainer = TavenSurfaceSoft,
+    onSecondaryContainer = TavenObsidian,
+    tertiary = TavenCoral,
+    onTertiary = TavenWhite,
+    tertiaryContainer = TavenCoralSoft,
+    onTertiaryContainer = TavenCoral,
+    background = TavenWhite,
+    onBackground = TavenObsidian,
+    surface = TavenWhite,
+    onSurface = TavenObsidian,
+    surfaceVariant = TavenSurfaceSoft,
+    onSurfaceVariant = TavenMutedText,
+    outline = TavenOutlineLight,
+    outlineVariant = TavenOutlineLight,
+    error = TavenError,
+    onError = TavenWhite,
+    errorContainer = TavenErrorSoft,
+    onErrorContainer = TavenError
 )
 
-private val ColorErrorDark = Color(0xFFF2B8B5)
-
-private val GreenleafDarkColorScheme = darkColorScheme(
-    primary = GreenleafDarkPrimary,
-    onPrimary = GreenleafDarkOnPrimary,
-    primaryContainer = GreenleafDarkSurfaceVariant,
-    onPrimaryContainer = GreenleafDarkTextPrimary,
-    secondary = GreenleafDarkSoftGreen,
-    onSecondary = GreenleafDarkOnPrimary,
-    secondaryContainer = GreenleafDarkSurfaceVariant,
-    onSecondaryContainer = GreenleafDarkTextPrimary,
-    tertiary = GreenleafSoftGreen,
-    onTertiary = GreenleafDarkOnPrimary,
-    background = GreenleafDarkBg,
-    onBackground = GreenleafDarkTextPrimary,
-    surface = GreenleafDarkSurface,
-    onSurface = GreenleafDarkTextPrimary,
-    surfaceVariant = GreenleafDarkSurfaceVariant,
-    onSurfaceVariant = GreenleafDarkTextSecondary,
-    outline = GreenleafDarkOutline,
-    outlineVariant = GreenleafDarkOutline,
-    error = ColorErrorDark,
-    onError = GreenleafDarkOnPrimary
-)
-
-private val GreenleafShapes = Shapes(
+private val TavenShapes = Shapes(
     small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(20.dp),
-    large = RoundedCornerShape(24.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(22.dp),
     extraLarge = RoundedCornerShape(28.dp)
 )
 
+/**
+ * Light-only flagship TAVEN 2.0 marketplace theme.
+ * [themeMode] parameter is retained for source compatibility and intentionally ignored so the app
+ * always renders in the pure-white, Electric Cobalt Indigo palette.
+ */
 @Composable
-fun GreenleafTheme(
-    themeMode: ThemeMode = ThemeMode.LIGHT,
+fun TavenTheme(
+    @Suppress("UNUSED_PARAMETER") themeMode: ThemeMode = ThemeMode.LIGHT,
     content: @Composable () -> Unit
 ) {
-    val useDarkTheme = when (themeMode) {
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
-        ThemeMode.SYSTEM -> false
-    }
-    val colorScheme = if (useDarkTheme) GreenleafDarkColorScheme else GreenleafLightColorScheme
-
     val view = LocalView.current
     if (!view.isInEditMode) {
-        SideEffect {
+        LaunchedEffect(view) {
             val window = (view.context as? Activity)?.window
             if (window != null) {
                 val controller = WindowCompat.getInsetsController(window, view)
-                controller.isAppearanceLightStatusBars = !useDarkTheme
-                controller.isAppearanceLightNavigationBars = !useDarkTheme
+                controller.isAppearanceLightStatusBars = true
+                controller.isAppearanceLightNavigationBars = true
             }
         }
     }
 
     MaterialTheme(
-        colorScheme = colorScheme,
+        colorScheme = TavenLightColorScheme,
         typography = GreenleafTypography,
-        shapes = GreenleafShapes,
+        shapes = TavenShapes,
         content = content
     )
 }
+
+@Composable
+fun GreenleafTheme(
+    @Suppress("UNUSED_PARAMETER") themeMode: ThemeMode = ThemeMode.LIGHT,
+    content: @Composable () -> Unit
+) = TavenTheme(content = content)

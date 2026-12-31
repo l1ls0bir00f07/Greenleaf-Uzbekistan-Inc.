@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -88,7 +89,9 @@ import com.example.location.GreenleafGeoResolver
 import com.example.location.InteractiveMapPickerScreen
 import com.example.location.LocationFetcher
 import com.example.location.LocationPermissionRationaleDialog
+import com.example.location.LocationSettingsCheckResult
 import com.example.location.UzbekistanCitiesData
+import com.example.location.formatAddressForDisplay
 import com.example.ui.components.GreenleafBrandLogo
 import com.example.ui.components.GreenleafLogoVariant
 import com.example.ui.components.LiquidGlassSurface
@@ -108,7 +111,7 @@ fun DeliveryAddressSetupScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val strings = remember(lang) { AppStrings(lang) }
+    val strings = AppStrings.forLanguage(lang)
     val geoResolver = remember(context) { GreenleafGeoResolver(context) }
 
     var showMapPicker by remember { mutableStateOf(false) }
@@ -128,7 +131,7 @@ fun DeliveryAddressSetupScreen(
     var infoNotice by remember { mutableStateOf<String?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    fun fetchForegroundLocation() {
+    fun fetchLocationNow() {
         isLocating = true
         infoNotice = null
         errorMessage = null
@@ -144,6 +147,32 @@ fun DeliveryAddressSetupScreen(
             }.onFailure {
                 isLocating = false
                 infoNotice = strings.locationUnavailableFallback
+            }
+        }
+    }
+
+    val locationSettingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            fetchLocationNow()
+        } else {
+            infoNotice = strings.locationUnavailableFallback
+        }
+    }
+
+    fun fetchForegroundLocation() {
+        isLocating = true
+        infoNotice = null
+        errorMessage = null
+        scope.launch {
+            when (val check = LocationFetcher.checkLocationSettings(context)) {
+                is LocationSettingsCheckResult.Enabled -> fetchLocationNow()
+                is LocationSettingsCheckResult.ResolutionRequired -> {
+                    isLocating = false
+                    locationSettingsLauncher.launch(check.intentSenderRequest)
+                }
+                is LocationSettingsCheckResult.Unavailable -> fetchLocationNow()
             }
         }
     }
@@ -707,7 +736,7 @@ fun SavedAddressesScreen(
                             }
 
                             Text(
-                                text = "${addr.city}, ${addr.fullAddress}",
+                                text = formatAddressForDisplay(addr.city, addr.fullAddress),
                                 style = MaterialTheme.typography.bodyLarge
                             )
                             if (addr.details.isNotBlank()) {
@@ -777,7 +806,7 @@ fun TermsAcceptanceOnboardingScreen(
     onAcceptTerms: () -> Unit,
     onSignOut: () -> Unit
 ) {
-    val strings = remember(lang) { AppStrings(lang) }
+    val strings = AppStrings.forLanguage(lang)
     var checked by remember { mutableStateOf(false) }
     var readingDoc by remember { mutableStateOf<LegalDocumentType?>(null) }
 

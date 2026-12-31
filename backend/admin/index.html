@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TAVEN — Admin Panel</title>
+  <link rel="stylesheet" href="/admin/styles.css" />
+</head>
+<body>
+  <div id="auth-view" class="auth-shell">
+    <div class="auth-card">
+      <div class="auth-top-row">
+        <div class="brand-lockup">
+          <div class="brand-badge">T</div>
+          <div>
+            <div class="brand-name">TAVEN</div>
+            <div class="brand-sub" data-i18n="adminConsoleSub">Админ-панель управления</div>
+          </div>
+        </div>
+        <div class="lang-switch" role="group" aria-label="Language switcher">
+          <button type="button" class="lang-btn active" data-lang="ru">RU</button>
+          <button type="button" class="lang-btn" data-lang="uz">UZ</button>
+        </div>
+      </div>
+
+      <h1 id="auth-title" class="auth-title">Вход администратора</h1>
+      <p id="auth-subtitle" class="auth-subtitle">Введите логин и пароль для управления магазином, товарами и заказами.</p>
+
+      <div id="auth-error" class="alert alert-error hidden" role="alert"></div>
+
+      <form id="login-form" class="form-stack" autocomplete="off">
+        <label class="field">
+          <span data-i18n="emailLabel">Email / Логин</span>
+          <input id="login-email" type="email" placeholder="admin@taven.uz" autocomplete="username" />
+        </label>
+        <label class="field">
+          <span data-i18n="passwordLabel">Пароль</span>
+          <input id="login-password" type="password" placeholder="••••••••" required autocomplete="current-password" />
+        </label>
+        <button id="login-submit" type="submit" class="btn btn-primary btn-lg" data-i18n="loginBtn">Войти в панель</button>
+      </form>
+
+      <form id="setup-form" class="form-stack hidden" autocomplete="off">
+        <div class="alert alert-info" data-i18n="setupNotice">
+          Первый запуск: задайте email и пароль администратора (минимум 8 символов). Для продакшена рекомендуется задать ADMIN_PANEL_PASSWORD в Render.
+        </div>
+        <label class="field">
+          <span data-i18n="emailLabel">Email администратора</span>
+          <input id="setup-email" type="email" placeholder="l1ls0bir00f07@gmail.com" required />
+        </label>
+        <label class="field">
+          <span data-i18n="passwordLabel">Новый пароль (8+ символов)</span>
+          <input id="setup-password" type="password" minlength="8" maxlength="128" required />
+        </label>
+        <label class="field">
+          <span data-i18n="confirmPasswordLabel">Повторите пароль</span>
+          <input id="setup-password-confirm" type="password" minlength="8" maxlength="128" required />
+        </label>
+        <button id="setup-submit" type="submit" class="btn btn-primary btn-lg" data-i18n="createAdminBtn">Создать доступ</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="app-view" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-badge">T</div>
+        <div>
+          <div class="brand-name">TAVEN</div>
+          <div class="brand-sub" data-i18n="adminConsoleSub">Админ-панель</div>
+        </div>
+      </div>
+
+      <nav class="nav-list" aria-label="Admin sections">
+        <button type="button" class="nav-item active" data-tab="analytics">
+          <span class="nav-dot"></span>
+          <span data-i18n="tabAnalytics">Аналитика</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="products">
+          <span class="nav-dot"></span>
+          <span data-i18n="tabProducts">Товары и склад</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="orders">
+          <span class="nav-dot"></span>
+          <span data-i18n="tabOrders">Заказы</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="customers">
+          <span class="nav-dot"></span>
+          <span data-i18n="tabCustomers">Клиенты и роли</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="taxonomy">
+          <span class="nav-dot"></span>
+          <span data-i18n="tabTaxonomy">Категории и бренды</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="home">
+          <span class="nav-dot"></span>
+          <span data-i18n="tabHome">Главная</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div id="session-user" class="session-pill">admin</div>
+        <button id="logout-btn" type="button" class="btn btn-outline btn-sm" data-i18n="logoutBtn">Выйти</button>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar">
+        <div>
+          <h1 id="page-title" class="page-title">Аналитика</h1>
+          <div id="page-subtitle" class="page-subtitle">Оперативный обзор продаж и склада в реальном времени</div>
+        </div>
+        <div class="topbar-actions">
+          <div class="lang-switch" role="group" aria-label="Language switcher">
+            <button type="button" class="lang-btn active" data-lang="ru">RU</button>
+            <button type="button" class="lang-btn" data-lang="uz">UZ</button>
+          </div>
+          <button id="refresh-btn" type="button" class="btn btn-soft btn-sm" data-i18n="refreshBtn">Обновить</button>
+        </div>
+      </header>
+
+      <div id="config-banner" class="card config-card hidden"></div>
+      <div id="toast-bar" class="toast hidden" role="status"></div>
+
+      <section id="tab-analytics" class="tab-panel active"></section>
+      <section id="tab-products" class="tab-panel"></section>
+      <section id="tab-orders" class="tab-panel"></section>
+      <section id="tab-customers" class="tab-panel"></section>
+      <section id="tab-taxonomy" class="tab-panel"></section>
+      <section id="tab-home" class="tab-panel"></section>
+    </main>
+  </div>
+
+  <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div id="modal-card" class="modal-card"></div>
+  </div>
+
+  <script src="/admin/app.js"></script>
+</body>
+</html>

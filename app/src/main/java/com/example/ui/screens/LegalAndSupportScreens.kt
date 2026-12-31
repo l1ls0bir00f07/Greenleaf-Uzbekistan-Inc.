@@ -60,8 +60,11 @@ import com.example.data.AppLanguage
 import com.example.ui.components.GreenleafBrandLogo
 import com.example.ui.components.GreenleafLogoVariant
 import com.example.ui.components.LiquidGlassSurface
+import com.example.ui.components.TelegramPlaneIcon
 import com.example.ui.i18n.AppStrings
 import com.example.ui.i18n.LegalContent
+import com.example.ui.theme.TavenTelegramBlue
+import com.example.ui.theme.TavenWhite
 
 enum class LegalDocumentType {
     TERMS,
@@ -78,7 +81,7 @@ fun LegalDocumentScreen(
     onAcceptAndContinue: (() -> Unit)? = null
 ) {
     BackHandler(onBack = onBack)
-    val strings = remember(lang) { AppStrings(lang) }
+    val strings = AppStrings.forLanguage(lang)
     val sections = remember(type, lang) {
         when (type) {
             LegalDocumentType.TERMS -> LegalContent.termsSections(lang)
@@ -397,7 +400,7 @@ fun SupportScreen(
                         Button(
                             onClick = {
                                 val dialIntent = Intent(Intent.ACTION_DIAL).apply {
-                                    data = Uri.parse("tel:+9989913374211")
+                                    data = Uri.parse("tel:+998913374211")
                                 }
                                 runCatching {
                                     context.startActivity(dialIntent)
@@ -418,6 +421,30 @@ fun SupportScreen(
                             Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(20.dp))
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(strings.supportCallBtn, style = MaterialTheme.typography.labelLarge)
+                        }
+
+                        Button(
+                            onClick = {
+                                val chatIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/+998913374211"))
+                                runCatching {
+                                    context.startActivity(chatIntent)
+                                }.onFailure {
+                                    onDialError(strings.supportTelegramError)
+                                }
+                            },
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = TavenTelegramBlue,
+                                contentColor = TavenWhite
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 54.dp)
+                                .testTag("support_chat_operator_button")
+                        ) {
+                            TelegramPlaneIcon(size = 19.dp, tint = TavenWhite)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(strings.supportChatOperatorBtn, style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }

@@ -1,13 +1,59 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createSign, generateKeyPairSync } from 'node:crypto';
 import {
   checkRateLimit,
   createServer,
   resolveConfig,
   sanitizeGeocodeQuery,
+  startKeepAlive,
   verifyFirebaseBearerToken,
   validateUzbekistanCoords,
 } from './server.js';
+
+const FIREBASE_CERTS_URL =
+  'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
+const TEST_KID = 'test-firebase-kid-1';
+const { publicKey: TEST_PUBLIC_KEY, privateKey: TEST_PRIVATE_KEY } = generateKeyPairSync('rsa', {
+  modulusLength: 2048,
+  publicKeyEncoding: { type: 'spki', format: 'pem' },
+  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+});
+
+function signTestFirebaseToken({
+  uid = 'uid_test',
+  aud = 'proj-greenleaf',
+  iss = `https://securetoken.google.com/${aud}`,
+  exp = Math.floor(Date.now() / 1000) + 3600,
+  iat = Math.floor(Date.now() / 1000) - 10,
+  emailVerified = true,
+  kid = TEST_KID,
+} = {}) {
+  const headerB64 = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid })).toString('base64url');
+  const payloadB64 = Buffer.from(JSON.stringify({
+    aud,
+    iss,
+    sub: uid,
+    user_id: uid,
+    exp,
+    iat,
+    auth_time: iat,
+    email_verified: emailVerified,
+  })).toString('base64url');
+  const signer = createSign('RSA-SHA256');
+  signer.update(`${headerB64}.${payloadB64}`);
+  signer.end();
+  const signatureB64 = signer.sign(TEST_PRIVATE_KEY).toString('base64url');
+  return `${headerB64}.${payloadB64}.${signatureB64}`;
+}
+
+function makeCertsResponse() {
+  return {
+    ok: true,
+    headers: { get: (name) => (name.toLowerCase() === 'cache-control' ? 'public, max-age=3600' : null) },
+    json: async () => ({ [TEST_KID]: TEST_PUBLIC_KEY }),
+  };
+}
 
 test('resolveConfig binds to 0.0.0.0, honors PORT env, and has no hardcoded secrets or project IDs', () => {
   const prevPort = process.env.PORT;
@@ -83,39 +129,29 @@ test('GET /health returns only basic status ok without secrets or PII', async ()
   }
 });
 
-test('verifyFirebaseBearerToken validates aud, iss, exp, and fails closed when unconfigured', async () => {
-  const validExp = Math.floor(Date.now() / 1000) + 3600;
-  const mockFetch = async () => ({
-    ok: true,
-    json: async () => ({
-      aud: 'proj-greenleaf',
-      iss: 'https://securetoken.google.com/proj-greenleaf',
-      user_id: 'uid_abc',
-      exp: String(validExp),
-      email_verified: 'true',
-    }),
-  });
+test('verifyFirebaseBearerToken validates RS256 signature, aud, iss, exp, and fails closed when unconfigured', async () => {
+  const validToken = signTestFirebaseToken({ uid: 'uid_abc', aud: 'proj-greenleaf', emailVerified: true });
+  const expiredToken = signTestFirebaseToken({ uid: 'uid_abc', aud: 'proj-greenleaf', exp: Math.floor(Date.now() / 1000) - 60 });
+  const tamperedToken = `${validToken.slice(0, -4)}AAAA`;
+  const mockFetch = async (url) => {
+    if (url === FIREBASE_CERTS_URL) return makeCertsResponse();
+    throw new Error(`Unexpected URL: ${url}`);
+  };
 
-  assert.equal(await verifyFirebaseBearerToken('Bearer valid.jwt.token', '', mockFetch), null);
-  assert.equal(await verifyFirebaseBearerToken('Bearer valid.jwt.token', 'other-project', mockFetch), null);
+  assert.equal(await verifyFirebaseBearerToken(`Bearer ${validToken}`, '', mockFetch), null);
+  assert.equal(await verifyFirebaseBearerToken(`Bearer ${validToken}`, 'other-project', mockFetch), null);
+  assert.equal(await verifyFirebaseBearerToken(`Bearer ${expiredToken}`, 'proj-greenleaf', mockFetch), null);
+  assert.equal(await verifyFirebaseBearerToken(`Bearer ${tamperedToken}`, 'proj-greenleaf', mockFetch), null);
 
-  const caller = await verifyFirebaseBearerToken('Bearer valid.jwt.token', 'proj-greenleaf', mockFetch);
+  const caller = await verifyFirebaseBearerToken(`Bearer ${validToken}`, 'proj-greenleaf', mockFetch);
   assert.deepEqual(caller, { uid: 'uid_abc', emailVerified: true });
 });
 
 test('geocoding endpoints enforce Firebase auth, CORS allowlist, and Yandex proxy bounds', async () => {
-  const validExp = Math.floor(Date.now() / 1000) + 3600;
+  const geoToken = signTestFirebaseToken({ uid: 'uid_geo_1', aud: 'proj-greenleaf' });
   const mockFetch = async (url) => {
-    if (url.startsWith('https://oauth2.googleapis.com/tokeninfo')) {
-      return {
-        ok: true,
-        json: async () => ({
-          aud: 'proj-greenleaf',
-          iss: 'https://securetoken.google.com/proj-greenleaf',
-          user_id: 'uid_geo_1',
-          exp: String(validExp),
-        }),
-      };
+    if (url === FIREBASE_CERTS_URL) {
+      return makeCertsResponse();
     }
     if (url.startsWith('https://geocode-maps.yandex.ru/1.x/')) {
       assert.ok(url.includes('apikey=server-yandex-key'));
@@ -163,7 +199,7 @@ test('geocoding endpoints enforce Firebase auth, CORS allowlist, and Yandex prox
 
     const forward = await fetch(`http://127.0.0.1:${addr.port}/api/v1/geocode/forward?q=Amir&city=Ташкент`, {
       headers: {
-        Authorization: 'Bearer test.token.123',
+        Authorization: `Bearer ${geoToken}`,
         Origin: 'https://admin.greenleaf-example.com',
       },
     });
@@ -174,7 +210,7 @@ test('geocoding endpoints enforce Firebase auth, CORS allowlist, and Yandex prox
     assert.equal(forwardBody.results[0].title, 'пр. Амира Темура, 107');
 
     const reverse = await fetch(`http://127.0.0.1:${addr.port}/api/v1/geocode/reverse?lat=41.3455&lon=69.2846`, {
-      headers: { Authorization: 'Bearer test.token.123' },
+      headers: { Authorization: `Bearer ${geoToken}` },
     });
     assert.equal(reverse.status, 200);
     const reverseBody = await reverse.json();
@@ -185,16 +221,8 @@ test('geocoding endpoints enforce Firebase auth, CORS allowlist, and Yandex prox
 });
 
 test('geocoding endpoint returns 503 when YANDEX_GEOCODER_SERVER_API_KEY is missing', async () => {
-  const validExp = Math.floor(Date.now() / 1000) + 3600;
-  const mockFetch = async () => ({
-    ok: true,
-    json: async () => ({
-      aud: 'proj-greenleaf',
-      iss: 'https://securetoken.google.com/proj-greenleaf',
-      user_id: 'uid_nokey_1',
-      exp: String(validExp),
-    }),
-  });
+  const token = signTestFirebaseToken({ uid: 'uid_nokey_1', aud: 'proj-greenleaf' });
+  const mockFetch = async () => makeCertsResponse();
 
   const srv = createServer({
     firebaseProjectId: 'proj-greenleaf',
@@ -206,7 +234,7 @@ test('geocoding endpoint returns 503 when YANDEX_GEOCODER_SERVER_API_KEY is miss
   try {
     const addr = srv.address();
     const res = await fetch(`http://127.0.0.1:${addr.port}/api/v1/geocode/reverse?lat=41.31&lon=69.27`, {
-      headers: { Authorization: 'Bearer test.token.123' },
+      headers: { Authorization: `Bearer ${token}` },
     });
     assert.equal(res.status, 503);
   } finally {
@@ -215,16 +243,8 @@ test('geocoding endpoint returns 503 when YANDEX_GEOCODER_SERVER_API_KEY is miss
 });
 
 test('Google Play compliance pages render bilingual CSP-protected HTML and deletion API verifies auth', async () => {
-  const validExp = Math.floor(Date.now() / 1000) + 3600;
-  const mockFetch = async () => ({
-    ok: true,
-    json: async () => ({
-      aud: 'proj-greenleaf',
-      iss: 'https://securetoken.google.com/proj-greenleaf',
-      user_id: 'uid_delete_1',
-      exp: String(validExp),
-    }),
-  });
+  const deleteToken = signTestFirebaseToken({ uid: 'uid_delete_1', aud: 'proj-greenleaf' });
+  const mockFetch = async () => makeCertsResponse();
 
   const srv = createServer({
     firebaseProjectId: 'proj-greenleaf',
@@ -255,7 +275,7 @@ test('Google Play compliance pages render bilingual CSP-protected HTML and delet
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: 'Bearer test.token.delete',
+        Authorization: `Bearer ${deleteToken}`,
       },
       body: JSON.stringify({ reason: 'privacy' }),
     });
@@ -268,20 +288,14 @@ test('Google Play compliance pages render bilingual CSP-protected HTML and delet
   }
 });
 
+const OWNER_FIREBASE_TOKEN = signTestFirebaseToken({ uid: 'uid_owner', aud: 'proj-greenleaf' });
+const OTHER_FIREBASE_TOKEN = signTestFirebaseToken({ uid: 'uid_other', aud: 'proj-greenleaf' });
+
 async function createPhoneVerifyTestServer({ clock = () => Date.now() } = {}) {
   const telegramMessages = [];
   const mockFetch = async (url, init = {}) => {
-    if (url.startsWith('https://oauth2.googleapis.com/tokeninfo')) {
-      const token = new URL(url).searchParams.get('id_token');
-      return {
-        ok: true,
-        json: async () => ({
-          aud: 'proj-greenleaf',
-          iss: 'https://securetoken.google.com/proj-greenleaf',
-          user_id: token === 'other-user-token' ? 'uid_other' : 'uid_owner',
-          exp: String(Math.floor(Date.now() / 1000) + 3600),
-        }),
-      };
+    if (url === FIREBASE_CERTS_URL) {
+      return makeCertsResponse();
     }
     if (url.startsWith('https://api.telegram.org/bot')) {
       telegramMessages.push(JSON.parse(init.body));
@@ -302,7 +316,7 @@ async function createPhoneVerifyTestServer({ clock = () => Date.now() } = {}) {
   return { srv, telegramMessages, baseUrl: `http://127.0.0.1:${srv.address().port}` };
 }
 
-async function startPhoneVerifySession(baseUrl, authToken = 'owner-token') {
+async function startPhoneVerifySession(baseUrl, authToken = OWNER_FIREBASE_TOKEN) {
   return fetch(`${baseUrl}/api/v1/phone-verify/start`, {
     method: 'POST',
     headers: {
@@ -400,7 +414,7 @@ test('Telegram contact verification rejects forwarded and non-Uzbek numbers, the
     assert.match(telegramMessages.at(-1).text, /номер телефона Узбекистана/);
 
     const pendingStatus = await fetch(`${baseUrl}/api/v1/phone-verify/status?session=${sessionId}`, {
-      headers: { Authorization: 'Bearer owner-token' },
+      headers: { Authorization: `Bearer ${OWNER_FIREBASE_TOKEN}` },
     });
     assert.deepEqual(await pendingStatus.json(), { status: 'pending', phoneE164: null });
 
@@ -408,18 +422,18 @@ test('Telegram contact verification rejects forwarded and non-Uzbek numbers, the
     assert.deepEqual(telegramMessages.at(-1).reply_markup, { remove_keyboard: true });
 
     const otherUserStatus = await fetch(`${baseUrl}/api/v1/phone-verify/status?session=${sessionId}`, {
-      headers: { Authorization: 'Bearer other-user-token' },
+      headers: { Authorization: `Bearer ${OTHER_FIREBASE_TOKEN}` },
     });
     assert.equal(otherUserStatus.status, 403);
 
     const ownerStatus = await fetch(`${baseUrl}/api/v1/phone-verify/status?session=${sessionId}`, {
-      headers: { Authorization: 'Bearer owner-token' },
+      headers: { Authorization: `Bearer ${OWNER_FIREBASE_TOKEN}` },
     });
     assert.equal(ownerStatus.status, 200);
     assert.deepEqual(await ownerStatus.json(), { status: 'verified', phoneE164: '+998901234567' });
 
     const replayStatus = await fetch(`${baseUrl}/api/v1/phone-verify/status?session=${sessionId}`, {
-      headers: { Authorization: 'Bearer owner-token' },
+      headers: { Authorization: `Bearer ${OWNER_FIREBASE_TOKEN}` },
     });
     assert.deepEqual(await replayStatus.json(), { status: 'expired', phoneE164: null });
   } finally {
@@ -435,7 +449,7 @@ test('phone verification sessions expire after five minutes', async () => {
     const { sessionId } = await startResponse.json();
     now += 5 * 60 * 1000 + 1;
     const status = await fetch(`${baseUrl}/api/v1/phone-verify/status?session=${sessionId}`, {
-      headers: { Authorization: 'Bearer owner-token' },
+      headers: { Authorization: `Bearer ${OWNER_FIREBASE_TOKEN}` },
     });
     assert.equal(status.status, 200);
     assert.deepEqual(await status.json(), { status: 'expired', phoneE164: null });
@@ -464,3 +478,180 @@ test('Telegram webhook safely rejects malformed and oversized JSON bodies', asyn
     await new Promise((resolve) => srv.close(resolve));
   }
 });
+
+test('startKeepAlive pings HTTPS /health on interval and skips non-HTTPS or disabled configs', async () => {
+  const pingUrls = [];
+  const mockFetch = async (url) => {
+    pingUrls.push(url);
+    return { ok: true };
+  };
+
+  assert.equal(startKeepAlive(resolveConfig({ keepAliveUrl: 'http://example.com' }), mockFetch), null);
+  assert.equal(
+    startKeepAlive(resolveConfig({ keepAliveUrl: 'https://example.onrender.com', keepAliveEnabled: false }), mockFetch),
+    null
+  );
+
+  const cfg = resolveConfig({
+    keepAliveUrl: 'https://greenleaf-uzbekistan-inc.onrender.com/',
+    keepAliveEnabled: true,
+    keepAliveIntervalMs: 25,
+  });
+  assert.equal(cfg.keepAliveUrl, 'https://greenleaf-uzbekistan-inc.onrender.com');
+  const handle = startKeepAlive(cfg, mockFetch);
+  assert.ok(handle);
+  try {
+    assert.equal(handle.healthUrl, 'https://greenleaf-uzbekistan-inc.onrender.com/health');
+    await new Promise((resolve) => setTimeout(resolve, 90));
+    assert.ok(pingUrls.length >= 2);
+    assert.ok(pingUrls.every((url) => url === 'https://greenleaf-uzbekistan-inc.onrender.com/health'));
+  } finally {
+    handle.stop();
+  }
+});
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createAdminAuthService } from './adminAuth.js';
+import {
+  fromFirestoreDoc,
+  sanitizePublicImageUrl,
+  toFirestoreValue,
+} from './firestoreAdmin.js';
+
+test('sanitizePublicImageUrl allows HTTPS/HTTP and safe /uploads/ paths while rejecting local and script schemes', () => {
+  assert.equal(sanitizePublicImageUrl('https://cdn.taven.uz/img/a.jpg'), 'https://cdn.taven.uz/img/a.jpg');
+  assert.equal(sanitizePublicImageUrl('/uploads/img_abc123.png'), '/uploads/img_abc123.png');
+  assert.equal(sanitizePublicImageUrl('file:///data/user/0/com.example/files/a.jpg'), '');
+  assert.equal(sanitizePublicImageUrl('content://media/picker/1'), '');
+  assert.equal(sanitizePublicImageUrl('javascript:alert(1)'), '');
+  assert.equal(sanitizePublicImageUrl('/uploads/../server.js'), '');
+});
+
+test('Firestore REST value conversion round-trips primitives, arrays, and maps', () => {
+  const sample = {
+    name: 'products/prod_1',
+    fields: {
+      nameRu: toFirestoreValue('Крем'),
+      priceUzs: toFirestoreValue(120000),
+      active: toFirestoreValue(true),
+      specs: toFirestoreValue(['Объём: 50 мл']),
+      meta: toFirestoreValue({ featured: true }),
+    },
+  };
+  const decoded = fromFirestoreDoc(sample);
+  assert.equal(decoded.id, 'prod_1');
+  assert.equal(decoded.nameRu, 'Крем');
+  assert.equal(decoded.priceUzs, 120000);
+  assert.equal(decoded.active, true);
+  assert.deepEqual(decoded.specs, ['Объём: 50 мл']);
+  assert.deepEqual(decoded.meta, { featured: true });
+});
+
+test('Admin Panel serves CSP-protected assets, enforces first-run setup lock, login, and safe image uploads', async () => {
+  const tmpUploads = fs.mkdtempSync(path.join(os.tmpdir(), 'taven-uploads-test-'));
+  const adminAuth = createAdminAuthService({ adminPassword: '', adminEmail: '' });
+  const srv = createServer({
+    firebaseProjectId: 'proj-greenleaf',
+    adminAuth,
+    uploadsDir: tmpUploads,
+    rateBuckets: new Map(),
+  });
+  await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  try {
+    const baseUrl = `http://127.0.0.1:${srv.address().port}`;
+
+    // Static admin assets with strict script CSP
+    const htmlRes = await fetch(`${baseUrl}/admin`);
+    assert.equal(htmlRes.status, 200);
+    assert.match(htmlRes.headers.get('content-security-policy') || '', /script-src 'self'/);
+    assert.match(await htmlRes.text(), /TAVEN/);
+
+    // First-run setup flow locks itself after completion
+    const statusBefore = await (await fetch(`${baseUrl}/api/v1/admin/auth/status`)).json();
+    assert.equal(statusBefore.requiresSetup, true);
+
+    const setupRes = await fetch(`${baseUrl}/api/v1/admin/auth/setup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'owner@taven.uz', password: 'StrongPassword123!' }),
+    });
+    assert.equal(setupRes.status, 201);
+    const { token } = await setupRes.json();
+    assert.ok(token);
+
+    const setupRepeat = await fetch(`${baseUrl}/api/v1/admin/auth/setup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'attacker@taven.uz', password: 'OtherPassword123!' }),
+    });
+    assert.equal(setupRepeat.status, 403);
+
+    // Wrong password rejected; valid password accepted
+    const badLogin = await fetch(`${baseUrl}/api/v1/admin/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'owner@taven.uz', password: 'WrongPassword!' }),
+    });
+    assert.equal(badLogin.status, 401);
+
+    const goodLogin = await fetch(`${baseUrl}/api/v1/admin/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'owner@taven.uz', password: 'StrongPassword123!' }),
+    });
+    assert.equal(goodLogin.status, 200);
+
+    // Unauthenticated dashboard/upload rejected
+    assert.equal((await fetch(`${baseUrl}/api/v1/admin/dashboard`)).status, 401);
+    assert.equal(
+      (await fetch(`${baseUrl}/api/v1/admin/upload-image`, { method: 'POST', body: Buffer.from('not-an-image') })).status,
+      401
+    );
+
+    // Missing Firestore Service Account returns explicit 503 (never fake data)
+    const dashRes = await fetch(`${baseUrl}/api/v1/admin/dashboard`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(dashRes.status, 503);
+
+    const publicCatRes = await fetch(`${baseUrl}/api/v1/public/catalog`);
+    assert.equal(publicCatRes.status, 503);
+
+    // Fake payload rejected by magic bytes check
+    const fakeUpload = await fetch(`${baseUrl}/api/v1/admin/upload-image`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'image/png' },
+      body: Buffer.from('this is plain text, not a png image!'),
+    });
+    assert.equal(fakeUpload.status, 415);
+
+    // Valid PNG magic bytes accepted and served with nosniff
+    const validPng = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+      0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    ]);
+    const okUpload = await fetch(`${baseUrl}/api/v1/admin/upload-image`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'image/png' },
+      body: validPng,
+    });
+    assert.equal(okUpload.status, 201);
+    const { relativeUrl } = await okUpload.json();
+    assert.match(relativeUrl, /^\/uploads\/img_[a-f0-9]+\.png$/);
+
+    const servedImg = await fetch(`${baseUrl}${relativeUrl}`);
+    assert.equal(servedImg.status, 200);
+    assert.equal(servedImg.headers.get('content-type'), 'image/png');
+    assert.equal(servedImg.headers.get('x-content-type-options'), 'nosniff');
+
+    // Path traversal blocked
+    const traversal = await fetch(`${baseUrl}/uploads/..%2Fserver.js`);
+    assert.equal(traversal.status, 404);
+  } finally {
+    await new Promise((resolve) => srv.close(resolve));
+    fs.rmSync(tmpUploads, { recursive: true, force: true });
+  }
+});
+

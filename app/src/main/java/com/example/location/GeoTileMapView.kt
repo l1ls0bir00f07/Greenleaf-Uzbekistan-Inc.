@@ -62,7 +62,7 @@ private object OsmTileCache {
                 val conn = (url.openConnection() as HttpURLConnection).apply {
                     connectTimeout = 5000
                     readTimeout = 5000
-                    setRequestProperty("User-Agent", "GREENLEAF-Uzbekistan-Delivery/3.0")
+                    setRequestProperty("User-Agent", "TAVEN-Delivery/3.0")
                 }
                 try {
                     if (conn.responseCode in 200..299) {

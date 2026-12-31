@@ -1,8 +1,28 @@
 import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
 import { createVerify } from 'node:crypto';
-import { URL, pathToFileURL } from 'node:url';
+import { URL, fileURLToPath, pathToFileURL } from 'node:url';
 import { ACCOUNT_DELETION_HTML, PRIVACY_POLICY_HTML, TERMS_HTML } from './playPages.js';
 import { createTelegramVerifyService } from './telegramVerify.js';
+import { createAdminAuthService } from './adminAuth.js';
+import { createFirestoreAdminClient } from './firestoreAdmin.js';
+import {
+  MAX_UPLOAD_BYTES,
+  buildPublicUploadUrl,
+  readUploadedImage,
+  resolveUploadsDir,
+  saveUploadedImage,
+} from './imageUploads.js';
+
+const BACKEND_DIR = path.dirname(fileURLToPath(import.meta.url));
+const ADMIN_ASSETS_DIR = path.join(BACKEND_DIR, 'admin');
+const ADMIN_STATIC_FILES = new Map([
+  ['/admin', { file: 'index.html', contentType: 'text/html; charset=utf-8', isHtml: true }],
+  ['/admin/', { file: 'index.html', contentType: 'text/html; charset=utf-8', isHtml: true }],
+  ['/admin/styles.css', { file: 'styles.css', contentType: 'text/css; charset=utf-8', isHtml: false }],
+  ['/admin/app.js', { file: 'app.js', contentType: 'application/javascript; charset=utf-8', isHtml: false }],
+]);
 
 /**
  * GREENLEAF Production Backend (Node 20+ zero-dependency HTTP service).
@@ -35,10 +55,17 @@ export function resolveConfig(overrides = {}) {
 
   const host = String(overrides.host ?? process.env.HOST ?? '0.0.0.0').trim() || '0.0.0.0';
   const firebaseProjectId = String(overrides.firebaseProjectId ?? process.env.FIREBASE_PROJECT_ID ?? '').trim();
+  const firestoreDatabaseId = String(overrides.firestoreDatabaseId ?? process.env.FIRESTORE_DATABASE_ID ?? '(default)').trim() || '(default)';
+  const firebaseServiceAccountJson = overrides.firebaseServiceAccountJson ?? process.env.FIREBASE_SERVICE_ACCOUNT_JSON ?? '';
   const yandexServerKey = String(overrides.yandexServerKey ?? process.env.YANDEX_GEOCODER_SERVER_API_KEY ?? '').trim();
   const telegramBotToken = String(overrides.telegramBotToken ?? process.env.TELEGRAM_BOT_TOKEN ?? '').trim();
   const telegramBotUsername = String(overrides.telegramBotUsername ?? process.env.TELEGRAM_BOT_USERNAME ?? '').trim().replace(/^@/, '');
   const telegramWebhookSecret = String(overrides.telegramWebhookSecret ?? process.env.TELEGRAM_WEBHOOK_SECRET ?? '').trim();
+  const adminLoginEmail = String(overrides.adminEmail ?? process.env.ADMIN_LOGIN_EMAIL ?? '').trim().toLowerCase();
+  const publicBaseUrl = String(
+    overrides.publicBaseUrl ?? process.env.PUBLIC_BASE_URL ?? process.env.RENDER_EXTERNAL_URL ?? ''
+  ).trim().replace(/\/+$/, '');
+  const uploadsDir = resolveUploadsDir(overrides.uploadsDir);
 
   const rawKeepAliveUrl = String(
     overrides.keepAliveUrl ?? process.env.KEEP_ALIVE_URL ?? process.env.RENDER_EXTERNAL_URL ?? ''
@@ -61,10 +88,15 @@ export function resolveConfig(overrides = {}) {
     port,
     host,
     firebaseProjectId,
+    firestoreDatabaseId,
+    firebaseServiceAccountJson,
     yandexServerKey,
     telegramBotToken,
     telegramBotUsername,
     telegramWebhookSecret,
+    adminLoginEmail,
+    publicBaseUrl,
+    uploadsDir,
     keepAliveUrl,
     keepAliveEnabled,
     keepAliveIntervalMs,
@@ -114,6 +146,73 @@ export function validateUzbekistanCoords(latRaw, lonRaw) {
 export function sanitizeGeocodeQuery(raw) {
   if (typeof raw !== 'string') return '';
   return raw.replace(/[\u0000-\u001F\u007F<>`$]/g, '').trim().slice(0, 120);
+}
+
+export function extractYandexAddressComponents(geoObj, fallbackCity = '', lang = 'ru') {
+  const rawName = geoObj?.name ? String(geoObj.name).trim() : '';
+  const components = geoObj?.metaDataProperty?.GeocoderMetaData?.Address?.Components;
+  if (!Array.isArray(components) || components.length === 0) {
+    return {
+      city: fallbackCity || '',
+      district: '',
+      street: '',
+      house: '',
+      formatted: '',
+      rawName,
+      score: rawName ? 1 : 0,
+    };
+  }
+
+  let city = '';
+  const districts = [];
+  let street = '';
+  let house = '';
+
+  for (const comp of components) {
+    const kind = String(comp?.kind || '').toLowerCase();
+    const name = String(comp?.name || '').trim();
+    if (!name) continue;
+    if (kind === 'locality' && !city) city = name;
+    else if (kind === 'district') districts.push(name);
+    else if (kind === 'street' && !street) street = name;
+    else if (kind === 'house' && !house) house = name;
+  }
+
+  if (!city && fallbackCity) city = fallbackCity;
+
+  const districtRe = /(район|р-н|tumani|tuman|тумани|туман)/i;
+  const adminDistrict = districts.find((d) => districtRe.test(d)) || districts[0] || '';
+  const subDistrict = districts.find((d) => d !== adminDistrict) || '';
+  if (!street && subDistrict) street = subDistrict;
+
+  const formattedHouse = house
+    ? (lang === 'uz'
+      ? (/(?:uy|уй)$/i.test(house) ? house : `${house}-uy`)
+      : (/^(?:д\.|дом|№)/i.test(house) ? house : `д. ${house}`))
+    : '';
+
+  const parts = [];
+  const seen = new Set();
+  for (const candidate of [city, adminDistrict, street, formattedHouse]) {
+    const trimmed = String(candidate || '').trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      parts.push(trimmed);
+    }
+  }
+
+  const score = (house ? 4 : 0) + (street ? 3 : 0) + (adminDistrict ? 2 : 0) + (city ? 1 : 0);
+  return {
+    city,
+    district: adminDistrict,
+    street,
+    house,
+    formatted: parts.join(', '),
+    rawName,
+    score,
+  };
 }
 
 const FIREBASE_CERTS_URL =
@@ -241,6 +340,17 @@ export async function verifyFirebaseBearerToken(authHeader, firebaseProjectId, f
   };
 }
 
+async function verifyFirebaseBearerTokenClaims(authHeader, firebaseProjectId, fetchImpl = fetch) {
+  const verified = await verifyFirebaseBearerToken(authHeader, firebaseProjectId, fetchImpl);
+  if (!verified) return null;
+  const parts = String(authHeader).slice('Bearer '.length).trim().split('.');
+  const claims = decodeBase64UrlJson(parts[1]) || {};
+  return {
+    ...verified,
+    email: typeof claims.email === 'string' ? claims.email.trim().toLowerCase() : '',
+  };
+}
+
 function buildSecurityHeaders(req, allowedOrigins, contentType = 'application/json; charset=utf-8') {
   const headers = {
     'Content-Type': contentType,
@@ -259,7 +369,7 @@ function buildSecurityHeaders(req, allowedOrigins, contentType = 'application/js
   if (originHeader && allowedOrigins.has(originHeader)) {
     headers['Access-Control-Allow-Origin'] = originHeader;
     headers['Vary'] = 'Origin';
-    headers['Access-Control-Allow-Methods'] = 'GET, HEAD, POST, OPTIONS';
+    headers['Access-Control-Allow-Methods'] = 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS';
     headers['Access-Control-Allow-Headers'] = 'Authorization, Content-Type';
   }
   return headers;
@@ -304,13 +414,45 @@ async function readBoundedJsonBody(req, maxBytes = MAX_JSON_BODY_BYTES) {
 export function createServer(options = {}) {
   const fetchImpl = options.fetchImpl || fetch;
   const rateBuckets = options.rateBuckets || defaultRateBuckets;
+  const initialConfig = resolveConfig(options);
   const telegramVerify = options.telegramVerify || createTelegramVerifyService({
-    botToken: resolveConfig(options).telegramBotToken,
-    botUsername: resolveConfig(options).telegramBotUsername,
-    webhookSecret: resolveConfig(options).telegramWebhookSecret,
+    botToken: initialConfig.telegramBotToken,
+    botUsername: initialConfig.telegramBotUsername,
+    webhookSecret: initialConfig.telegramWebhookSecret,
     fetchImpl,
     now: options.now,
   });
+  const adminAuth = options.adminAuth || createAdminAuthService({
+    adminPassword: options.adminPassword,
+    adminEmail: options.adminEmail,
+    sessionSecret: options.adminSessionSecret,
+    now: options.now,
+  });
+  const firestoreAdmin = options.firestoreAdmin || createFirestoreAdminClient({
+    firebaseProjectId: options.firebaseProjectId,
+    firestoreDatabaseId: options.firestoreDatabaseId,
+    serviceAccountJson: options.firebaseServiceAccountJson,
+    fetchImpl,
+    now: options.now,
+  });
+
+  async function readBoundedBinaryBody(req, maxBytes) {
+    const chunks = [];
+    let total = 0;
+    for await (const chunk of req) {
+      total += chunk.length;
+      if (total > maxBytes) {
+        throw new Error('PAYLOAD_TOO_LARGE');
+      }
+      chunks.push(chunk);
+    }
+    return Buffer.concat(chunks);
+  }
+
+  function clientRateKey(req) {
+    const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    return fwd || req.socket?.remoteAddress || 'unknown';
+  }
 
   return http.createServer(async (req, res) => {
     const config = resolveConfig(options);
@@ -339,6 +481,231 @@ export function createServer(options = {}) {
         }
         if (reqUrl.pathname === '/terms') {
           return sendHtml(req, res, 200, TERMS_HTML, config.allowedOrigins);
+        }
+
+        // Web Admin Panel Static Assets (allowlisted files only)
+        const adminAsset = ADMIN_STATIC_FILES.get(reqUrl.pathname);
+        if (adminAsset) {
+          const targetPath = path.resolve(ADMIN_ASSETS_DIR, adminAsset.file);
+          if (!targetPath.startsWith(ADMIN_ASSETS_DIR + path.sep) || !fs.existsSync(targetPath)) {
+            return sendJson(req, res, 404, { error: 'Admin asset not found' }, config.allowedOrigins);
+          }
+          const headers = {
+            'Content-Type': adminAsset.contentType,
+            'Cache-Control': adminAsset.isHtml ? 'no-store' : 'public, max-age=300',
+            'X-Content-Type-Options': 'nosniff',
+            'X-Frame-Options': 'DENY',
+            'Referrer-Policy': 'no-referrer',
+          };
+          if (adminAsset.isHtml) {
+            headers['Content-Security-Policy'] =
+              "default-src 'self'; img-src 'self' https: http: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+          }
+          res.writeHead(200, headers);
+          if (req.method === 'HEAD') {
+            res.end();
+            return;
+          }
+          res.end(fs.readFileSync(targetPath));
+          return;
+        }
+
+        // Publicly served uploaded product/banner images
+        if (reqUrl.pathname.startsWith('/uploads/')) {
+          const filename = reqUrl.pathname.slice('/uploads/'.length);
+          const image = readUploadedImage(config.uploadsDir, filename);
+          if (!image) {
+            return sendJson(req, res, 404, { error: 'Image not found' }, config.allowedOrigins);
+          }
+          res.writeHead(200, {
+            'Content-Type': image.contentType,
+            'Content-Length': String(image.size),
+            'Cache-Control': 'public, max-age=31536000, immutable',
+            'X-Content-Type-Options': 'nosniff',
+            'Referrer-Policy': 'no-referrer',
+          });
+          if (req.method === 'HEAD') {
+            res.end();
+            return;
+          }
+          res.end(image.buffer);
+          return;
+        }
+      }
+
+      // Public online-only catalog endpoint (used by Guest Mode without offline seed data)
+      if (req.method === 'GET' && reqUrl.pathname === '/api/v1/public/catalog') {
+        if (!firestoreAdmin.isConfigured()) {
+          return sendJson(
+            req,
+            res,
+            503,
+            { error: 'firestore_not_configured', message: 'Online catalog backend is not configured yet.' },
+            config.allowedOrigins
+          );
+        }
+        try {
+          const catalog = await firestoreAdmin.getPublicCatalog();
+          return sendJson(req, res, 200, catalog, config.allowedOrigins);
+        } catch {
+          return sendJson(req, res, 502, { error: 'Catalog temporarily unavailable' }, config.allowedOrigins);
+        }
+      }
+
+      // Web Admin Panel Authentication Routes
+      if (req.method === 'GET' && reqUrl.pathname === '/api/v1/admin/auth/status') {
+        return sendJson(req, res, 200, adminAuth.getStatus(), config.allowedOrigins);
+      }
+      if (req.method === 'POST' && reqUrl.pathname === '/api/v1/admin/auth/setup') {
+        let body;
+        try {
+          body = await readBoundedJsonBody(req);
+        } catch (err) {
+          const status = err?.message === 'PAYLOAD_TOO_LARGE' ? 413 : 400;
+          return sendJson(req, res, status, { error: 'Invalid request body' }, config.allowedOrigins);
+        }
+        const result = await adminAuth.setupFirstRun({
+          email: body?.email,
+          password: body?.password,
+          clientKey: clientRateKey(req),
+        });
+        if (!result.ok) {
+          return sendJson(req, res, result.status, { error: result.error }, config.allowedOrigins);
+        }
+        return sendJson(req, res, 201, { token: result.token, email: result.email }, config.allowedOrigins);
+      }
+      if (req.method === 'POST' && reqUrl.pathname === '/api/v1/admin/auth/login') {
+        let body;
+        try {
+          body = await readBoundedJsonBody(req);
+        } catch (err) {
+          const status = err?.message === 'PAYLOAD_TOO_LARGE' ? 413 : 400;
+          return sendJson(req, res, status, { error: 'Invalid request body' }, config.allowedOrigins);
+        }
+        const result = await adminAuth.login({
+          email: body?.email,
+          password: body?.password,
+          clientKey: clientRateKey(req),
+        });
+        if (!result.ok) {
+          return sendJson(req, res, result.status, { error: result.error }, config.allowedOrigins);
+        }
+        return sendJson(req, res, 200, { token: result.token, email: result.email }, config.allowedOrigins);
+      }
+
+      // Admin Cloud Image Upload (accepts Web Admin session token OR verified Firebase admin token)
+      if (req.method === 'POST' && reqUrl.pathname === '/api/v1/admin/upload-image') {
+        let authorized = Boolean(adminAuth.verifySessionToken(req.headers.authorization));
+        if (!authorized) {
+          const fbCaller = await verifyFirebaseBearerTokenClaims(
+            req.headers.authorization,
+            config.firebaseProjectId,
+            fetchImpl
+          );
+          if (fbCaller && fbCaller.emailVerified && config.adminLoginEmail && fbCaller.email === config.adminLoginEmail) {
+            authorized = true;
+          } else if (fbCaller && firestoreAdmin.isConfigured()) {
+            const snap = await firestoreAdmin.getDashboardSnapshot().catch(() => null);
+            const matched = snap?.customers?.find((c) => c.id === fbCaller.uid);
+            if (matched && (matched.isAdminRegistry || matched.role === 'admin' || matched.role === 'super_admin')) {
+              authorized = true;
+            }
+          }
+        }
+        if (!authorized) {
+          return sendJson(req, res, 401, { error: 'Admin authentication required' }, config.allowedOrigins);
+        }
+        let imgBuffer;
+        try {
+          imgBuffer = await readBoundedBinaryBody(req, MAX_UPLOAD_BYTES);
+        } catch (err) {
+          const status = err?.message === 'PAYLOAD_TOO_LARGE' ? 413 : 400;
+          return sendJson(req, res, status, { error: 'Image exceeds 5 MB limit' }, config.allowedOrigins);
+        }
+        const saved = saveUploadedImage(config.uploadsDir, imgBuffer);
+        if (!saved.ok) {
+          return sendJson(req, res, saved.status, { error: saved.error }, config.allowedOrigins);
+        }
+        const imageUrl = buildPublicUploadUrl(req, saved.filename, config.publicBaseUrl);
+        return sendJson(req, res, 201, { imageUrl, relativeUrl: saved.relativeUrl, mime: saved.mime }, config.allowedOrigins);
+      }
+
+      // Protected Web Admin Panel CRUD APIs
+      if (reqUrl.pathname.startsWith('/api/v1/admin/')) {
+        const session = adminAuth.verifySessionToken(req.headers.authorization);
+        if (!session) {
+          return sendJson(req, res, 401, { error: 'Admin authentication required' }, config.allowedOrigins);
+        }
+        if (!firestoreAdmin.isConfigured()) {
+          return sendJson(
+            req,
+            res,
+            503,
+            { error: 'firestore_not_configured', message: 'Set FIREBASE_SERVICE_ACCOUNT_JSON, FIREBASE_PROJECT_ID, and FIRESTORE_DATABASE_ID.' },
+            config.allowedOrigins
+          );
+        }
+        try {
+          const subPath = reqUrl.pathname.slice('/api/v1/admin/'.length);
+          if (req.method === 'GET' && subPath === 'dashboard') {
+            return sendJson(req, res, 200, await firestoreAdmin.getDashboardSnapshot(), config.allowedOrigins);
+          }
+          if (req.method === 'POST' && subPath === 'products') {
+            const body = await readBoundedJsonBody(req, 65_536);
+            return sendJson(req, res, 201, await firestoreAdmin.upsertProduct(body), config.allowedOrigins);
+          }
+          const prodMatch = subPath.match(/^products\/([A-Za-z0-9_-]+)$/);
+          if (prodMatch && req.method === 'PUT') {
+            const body = await readBoundedJsonBody(req, 65_536);
+            return sendJson(req, res, 200, await firestoreAdmin.upsertProduct(body, prodMatch[1]), config.allowedOrigins);
+          }
+          if (prodMatch && req.method === 'DELETE') {
+            return sendJson(req, res, 200, await firestoreAdmin.deleteProduct(prodMatch[1]), config.allowedOrigins);
+          }
+          if (req.method === 'POST' && subPath === 'categories') {
+            const body = await readBoundedJsonBody(req, 16_384);
+            return sendJson(req, res, 201, await firestoreAdmin.upsertCategory(body), config.allowedOrigins);
+          }
+          const catMatch = subPath.match(/^categories\/([A-Za-z0-9_-]+)$/);
+          if (catMatch && req.method === 'PUT') {
+            const body = await readBoundedJsonBody(req, 16_384);
+            return sendJson(req, res, 200, await firestoreAdmin.upsertCategory(body, catMatch[1]), config.allowedOrigins);
+          }
+          if (req.method === 'POST' && subPath === 'brands') {
+            const body = await readBoundedJsonBody(req, 16_384);
+            return sendJson(req, res, 201, await firestoreAdmin.upsertBrand(body), config.allowedOrigins);
+          }
+          const brandMatch = subPath.match(/^brands\/([A-Za-z0-9_-]+)$/);
+          if (brandMatch && req.method === 'PUT') {
+            const body = await readBoundedJsonBody(req, 16_384);
+            return sendJson(req, res, 200, await firestoreAdmin.upsertBrand(body, brandMatch[1]), config.allowedOrigins);
+          }
+          if (req.method === 'POST' && subPath === 'banners') {
+            const body = await readBoundedJsonBody(req, 32_768);
+            return sendJson(req, res, 201, await firestoreAdmin.upsertHomeBanner(body), config.allowedOrigins);
+          }
+          const bannerMatch = subPath.match(/^banners\/([A-Za-z0-9_-]+)$/);
+          if (bannerMatch && req.method === 'PUT') {
+            const body = await readBoundedJsonBody(req, 32_768);
+            return sendJson(req, res, 200, await firestoreAdmin.upsertHomeBanner(body, bannerMatch[1]), config.allowedOrigins);
+          }
+          if (bannerMatch && req.method === 'DELETE') {
+            return sendJson(req, res, 200, await firestoreAdmin.deleteHomeBanner(bannerMatch[1]), config.allowedOrigins);
+          }
+          const orderMatch = subPath.match(/^orders\/([A-Za-z0-9_-]+)\/status$/);
+          if (orderMatch && req.method === 'PATCH') {
+            const body = await readBoundedJsonBody(req, 4_096);
+            return sendJson(req, res, 200, await firestoreAdmin.updateOrderStatus(orderMatch[1], body?.status), config.allowedOrigins);
+          }
+          const roleMatch = subPath.match(/^customers\/([A-Za-z0-9_-]+)\/role$/);
+          if (roleMatch && req.method === 'PATCH') {
+            const body = await readBoundedJsonBody(req, 4_096);
+            return sendJson(req, res, 200, await firestoreAdmin.setAdminRole(roleMatch[1], Boolean(body?.makeAdmin)), config.allowedOrigins);
+          }
+          return sendJson(req, res, 404, { error: 'Admin endpoint not found' }, config.allowedOrigins);
+        } catch (err) {
+          const status = Number(err?.status) || (err?.message === 'PAYLOAD_TOO_LARGE' ? 413 : 500);
+          return sendJson(req, res, status, { error: status >= 500 ? 'Admin operation failed' : err.message }, config.allowedOrigins);
         }
       }
 
@@ -443,6 +810,7 @@ export function createServer(options = {}) {
       if (isGeocodeForward) {
         const query = sanitizeGeocodeQuery(reqUrl.searchParams.get('q'));
         const city = sanitizeGeocodeQuery(reqUrl.searchParams.get('city') || 'Ташкент');
+        const lang = reqUrl.searchParams.get('lang') === 'uz' ? 'uz_UZ' : 'ru_RU';
         if (query.length < 2) {
           return sendJson(req, res, 400, { error: 'Query too short' }, config.allowedOrigins);
         }
@@ -450,6 +818,7 @@ export function createServer(options = {}) {
         const upstream = new URL('https://geocode-maps.yandex.ru/1.x/');
         upstream.searchParams.set('apikey', config.yandexServerKey);
         upstream.searchParams.set('format', 'json');
+        upstream.searchParams.set('lang', lang);
         upstream.searchParams.set('results', '5');
         upstream.searchParams.set('geocode', `${city}, ${query}`);
 
@@ -469,10 +838,14 @@ export function createServer(options = {}) {
             const pos = String(geo?.Point?.pos || '').split(' ');
             const valid = validateUzbekistanCoords(pos[1], pos[0]);
             if (!valid || !geo?.name) return null;
+            const parts = extractYandexAddressComponents(geo, city, lang === 'uz_UZ' ? 'uz' : 'ru');
             return {
-              title: String(geo.name),
-              subtitle: String(geo.description || city),
-              city,
+              title: parts.formatted || String(geo.name),
+              subtitle: parts.city || String(geo.description || city),
+              city: parts.city || city,
+              district: parts.district || '',
+              street: parts.street || '',
+              house: parts.house || '',
               latitude: valid.lat,
               longitude: valid.lon,
             };
@@ -485,30 +858,62 @@ export function createServer(options = {}) {
 
       if (isGeocodeReverse) {
         const coords = validateUzbekistanCoords(reqUrl.searchParams.get('lat'), reqUrl.searchParams.get('lon'));
+        const lang = reqUrl.searchParams.get('lang') === 'uz' ? 'uz_UZ' : 'ru_RU';
         if (!coords) {
           return sendJson(req, res, 400, { error: 'Coordinates outside supported Uzbekistan service zone' }, config.allowedOrigins);
         }
 
-        const upstream = new URL('https://geocode-maps.yandex.ru/1.x/');
-        upstream.searchParams.set('apikey', config.yandexServerKey);
-        upstream.searchParams.set('format', 'json');
-        upstream.searchParams.set('results', '1');
-        upstream.searchParams.set('geocode', `${coords.lon},${coords.lat}`);
+        const fetchYandexReverse = async (kind) => {
+          const upstream = new URL('https://geocode-maps.yandex.ru/1.x/');
+          upstream.searchParams.set('apikey', config.yandexServerKey);
+          upstream.searchParams.set('format', 'json');
+          upstream.searchParams.set('lang', lang);
+          upstream.searchParams.set('results', '5');
+          if (kind) upstream.searchParams.set('kind', kind);
+          upstream.searchParams.set('geocode', `${coords.lon},${coords.lat}`);
+          const upResp = await fetchImpl(upstream.toString(), {
+            method: 'GET',
+            signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+          });
+          if (!upResp || !upResp.ok) return { ok: false, members: [] };
+          const payload = await upResp.json();
+          const members = payload?.response?.GeoObjectCollection?.featureMember || [];
+          return { ok: true, members };
+        };
 
-        const upResp = await fetchImpl(upstream.toString(), {
-          method: 'GET',
-          signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-        });
-        if (!upResp || !upResp.ok) {
+        // First request nearest house precision; fall back to unrestricted lookup if empty
+        let reverseResult = await fetchYandexReverse('house');
+        if (!reverseResult.ok) {
           return sendJson(req, res, 502, { error: 'Upstream geocoder unavailable' }, config.allowedOrigins);
         }
+        if (reverseResult.members.length === 0) {
+          reverseResult = await fetchYandexReverse('');
+          if (!reverseResult.ok) {
+            return sendJson(req, res, 502, { error: 'Upstream geocoder unavailable' }, config.allowedOrigins);
+          }
+        }
 
-        const payload = await upResp.json();
-        const geoObj = payload?.response?.GeoObjectCollection?.featureMember?.[0]?.GeoObject;
-        const name = geoObj?.name ? String(geoObj.name) : '';
+        const parsedList = reverseResult.members
+          .map((m) => extractYandexAddressComponents(m?.GeoObject, '', lang === 'uz_UZ' ? 'uz' : 'ru'))
+          .filter((p) => p.formatted || p.rawName);
+        parsedList.sort((a, b) => b.score - a.score);
+        const best = parsedList[0] || { city: '', district: '', street: '', house: '', formatted: '', rawName: '' };
+        const address = best.formatted || best.rawName || '';
 
-        console.info(JSON.stringify({ event: 'geocode_reverse', status: 200, resolved: Boolean(name) }));
-        return sendJson(req, res, 200, { address: name }, config.allowedOrigins);
+        console.info(JSON.stringify({ event: 'geocode_reverse', status: 200, resolved: Boolean(address), hasHouse: Boolean(best.house) }));
+        return sendJson(
+          req,
+          res,
+          200,
+          {
+            address,
+            city: best.city || '',
+            district: best.district || '',
+            street: best.street || '',
+            house: best.house || '',
+          },
+          config.allowedOrigins
+        );
       }
     } catch {
       return sendJson(req, res, 500, { error: 'Internal server error' }, config.allowedOrigins);

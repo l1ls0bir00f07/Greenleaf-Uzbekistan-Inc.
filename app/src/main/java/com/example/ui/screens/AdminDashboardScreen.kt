@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.AppLanguage
 import com.example.data.BrandItem
 import com.example.data.CategoryItem
+import com.example.data.HomeBannerItem
 import com.example.data.OrderRecord
 import com.example.data.OrderStatus
 import com.example.data.ProductItem
@@ -82,6 +83,7 @@ import com.example.ui.components.OrderStatusChip
 import com.example.ui.components.ProductVisual
 import com.example.ui.components.liquidBackdropSource
 import com.example.ui.components.rememberLiquidBackdropState
+import com.example.ui.components.TavenSwitch
 import com.example.ui.i18n.AppStrings
 import com.example.util.ReportExporter
 import com.example.util.formatTimestamp
@@ -97,6 +99,7 @@ fun AdminDashboardScreen(
     brands: List<BrandItem>,
     orders: List<OrderRecord>,
     customers: List<UserProfile>,
+    homeBanners: List<HomeBannerItem> = emptyList(),
     isSuperAdmin: Boolean = false,
     onBack: () -> Unit,
     onSeedCatalog: () -> Unit,
@@ -104,6 +107,9 @@ fun AdminDashboardScreen(
     onDeleteProduct: (String) -> Unit,
     onSaveCategory: (CategoryItem, Boolean, (Boolean) -> Unit) -> Unit,
     onSaveBrand: (BrandItem, Boolean, (Boolean) -> Unit) -> Unit,
+    onSaveHomeBanner: (HomeBannerItem, Boolean, (Boolean) -> Unit) -> Unit = { _, _, done -> done(false) },
+    onDeleteHomeBanner: (String) -> Unit = {},
+    onToggleProductNewArrival: (ProductItem, Boolean) -> Unit = { _, _ -> },
     onUpdateOrderStatus: (OrderRecord, OrderStatus) -> Unit,
     onToggleCustomerAdmin: (UserProfile, Boolean) -> Unit,
     onMessage: (String) -> Unit
@@ -156,7 +162,8 @@ fun AdminDashboardScreen(
         strings.adminTabInventory,
         strings.adminTabOrders,
         strings.adminTabCustomers,
-        strings.adminTabCatalogMeta
+        strings.adminTabCatalogMeta,
+        strings.adminTabHomeContent
     )
 
     val adminBackdrop = rememberLiquidBackdropState()
@@ -257,7 +264,7 @@ fun AdminDashboardScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             OutlinedButton(
-                                onClick = { pdfExportLauncher.launch("greenleaf_analytics_report.pdf") },
+                                onClick = { pdfExportLauncher.launch("taven_analytics_report.pdf") },
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .weight(1f)
@@ -269,7 +276,7 @@ fun AdminDashboardScreen(
                                 Text(strings.exportPdf)
                             }
                             Button(
-                                onClick = { excelExportLauncher.launch("greenleaf_report_excel.csv") },
+                                onClick = { excelExportLauncher.launch("taven_report_excel.csv") },
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .weight(1f)
@@ -643,7 +650,7 @@ fun AdminDashboardScreen(
                                                 text = if (isCustAdmin) strings.roleAdminBadge else strings.roleCustomerBadge,
                                                 style = MaterialTheme.typography.labelSmall
                                             )
-                                            Switch(
+                                            TavenSwitch(
                                                 checked = isCustAdmin,
                                                 onCheckedChange = { makeAdmin ->
                                                     onToggleCustomerAdmin(cust, makeAdmin)
@@ -695,7 +702,7 @@ fun AdminDashboardScreen(
                                     Text(cat.nameRu, style = MaterialTheme.typography.titleSmall)
                                     Text(cat.nameUz, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Switch(
+                                TavenSwitch(
                                     checked = cat.active,
                                     onCheckedChange = { active ->
                                         onSaveCategory(cat.copy(active = active), false) {}
@@ -738,7 +745,7 @@ fun AdminDashboardScreen(
                                     Text(b.name, style = MaterialTheme.typography.titleSmall)
                                     Text(b.localizedTagline(lang), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Switch(
+                                TavenSwitch(
                                     checked = b.active,
                                     onCheckedChange = { active ->
                                         onSaveBrand(b.copy(active = active), false) {}
@@ -748,6 +755,20 @@ fun AdminDashboardScreen(
                         }
                     }
                 }
+
+                // 5: HOME SCREEN CUSTOMIZATION (HERO BANNERS, ANNOUNCEMENTS, NEW ARRIVALS)
+                5 -> AdminHomeContentTab(
+                    lang = lang,
+                    strings = strings,
+                    homeBanners = homeBanners,
+                    products = products,
+                    categories = categories,
+                    brands = brands,
+                    onSaveBanner = onSaveHomeBanner,
+                    onDeleteBanner = onDeleteHomeBanner,
+                    onToggleProductNewArrival = onToggleProductNewArrival,
+                    onMessage = onMessage
+                )
             }
         }
     }

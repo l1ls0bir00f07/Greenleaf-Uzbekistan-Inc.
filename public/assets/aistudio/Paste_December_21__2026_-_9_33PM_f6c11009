@@ -1,0 +1,1145 @@
+# TAVEN — Unified UI/UX Redesign & Interaction System
+
+## 1. ГЛАВНАЯ ЗАДАЧА
+
+Проведи комплексное обновление визуального дизайна существующего проекта, используя предоставленные ниже UI-компоненты из Uiverse.io.
+
+Проект должен получить единую, современную, премиальную визуальную стилистику бренда TAVEN.
+
+**КРИТИЧЕСКИ ВАЖНО:**
+
+Существующая структура интерфейса, расположение элементов, последовательность блоков, размеры основных секций и навигационная логика должны остаться абсолютно неизменными.
+
+Не создавай новый интерфейс с нуля. Работай исключительно с существующим проектом.
+
+Твоя задача — улучшить визуальное восприятие, анимации и интерактивность, не нарушая архитектуру и пользовательские сценарии.
+
+## 2. БРЕНДИНГ И ВИЗУАЛЬНАЯ СИСТЕМА
+
+- Полностью удали все логотипы Greenleaf из интерфейса.
+- Замени их новым логотипом TAVEN, который будет предоставлен отдельно.
+- Проверь все места использования старого логотипа: шапку, боковую панель, авторизацию, загрузочные экраны и другие элементы.
+- Не оставляй старые логотипы, названия или визуальные упоминания Greenleaf.
+- Не меняй расположение логотипов и занимаемое ими пространство.
+- Сохрани оригинальные пропорции нового логотипа.
+- Не растягивай и не искажай изображение.
+
+### Общая стилистика
+
+Все компоненты должны выглядеть так, будто изначально проектировались в рамках одной дизайн-системы.
+
+Требования:
+- Современный минимализм.
+- Чистая геометрия.
+- Плавные переходы.
+- Аккуратные тени и глубина.
+- Сбалансированные контрасты.
+- Единообразные скругления.
+- Согласованная цветовая палитра.
+- Единая типографика.
+- Отсутствие визуального шума.
+
+Не добавляй случайные декоративные элементы, которые перегружают интерфейс.
+
+## 3. ПЛАВНОСТЬ И АНИМАЦИИ
+
+Это один из важнейших пунктов всей задачи.
+
+Интерфейс должен ощущаться максимально плавным и отзывчивым.
+
+Добавь качественные микровзаимодействия:
+
+**Наведение:**
+- Плавное изменение цвета.
+- Лёгкое изменение положения элементов.
+- Мягкое появление теней.
+- Плавное изменение прозрачности.
+- Анимации иконок.
+
+**Нажатие:**
+- Небольшой визуальный отклик.
+- Плавное изменение масштаба.
+- Эффект нажатия без резких скачков.
+- Чёткая визуальная обратная связь.
+
+**Переключатели:**
+- Плавное перемещение индикатора.
+- Мягкое изменение состояния.
+- Отсутствие задержек и рывков.
+
+**Поля ввода:**
+- Плавная анимация фокуса.
+- Эффект свечения.
+- Плавное изменение границ.
+- Согласованное поведение всех полей.
+
+**Загрузка:**
+- Skeleton-анимации.
+- Плавное появление контента после загрузки.
+- Отсутствие резких изменений размеров элементов.
+
+Используй CSS transitions, keyframes и возможности существующего JavaScript-фреймворка.
+
+Не создавай тяжёлые анимации, которые ухудшают производительность.
+
+Учитывай prefers-reduced-motion для пользователей, предпочитающих уменьшенную анимацию.
+
+## 4. ИНТЕГРАЦИЯ КОМПОНЕНТОВ UIVERSE.IO
+
+Все предоставленные компоненты должны быть интегрированы в существующий проект.
+
+**Важно:** сохраняй оригинальные HTML-структуры, CSS-свойства, анимации и поведение компонентов. Если проект использует другой стек, адаптируй синтаксис, не меняя визуальный результат.
+
+Не используй Tailwind, если проект изначально на нём не работает.
+
+Изолируй CSS-классы, чтобы исключить конфликты с существующими стилями.
+
+Не удаляй авторские комментарии и лицензии.
+
+---
+
+# 5. CARD LOADER SKELETON
+
+Источник: https://uiverse.io/Deri-Kurniawan/young-wolverine-83
+
+Назначение: использовать при загрузке карточек и контента, где это соответствует существующим сценариям загрузки.
+
+Сохрани:
+- Пульсирующую анимацию.
+- Размеры и пропорции.
+- Скругления.
+- Расположение внутренних блоков.
+- Цветовую логику.
+
+HTML:
+
+```html
+<div
+  class="flex flex-col bg-neutral-300 w-56 h-64 animate-pulse rounded-xl p-4 gap-4"
+>
+  <div class="bg-neutral-400/50 w-full h-32 animate-pulse rounded-md"></div>
+  <div class="flex flex-col gap-2">
+    <div class="bg-neutral-400/50 w-full h-4 animate-pulse rounded-md"></div>
+    <div class="bg-neutral-400/50 w-4/5 h-4 animate-pulse rounded-md"></div>
+    <div class="bg-neutral-400/50 w-full h-4 animate-pulse rounded-md"></div>
+    <div class="bg-neutral-400/50 w-2/4 h-4 animate-pulse rounded-md"></div>
+  </div>
+</div>
+```
+
+Авторский комментарий в начале добавляемого кода:
+
+```css
+/* From Uiverse.io by Deri-Kurniawan - https://uiverse.io/Deri-Kurniawan/young-wolverine-83
+MIT License, Copyright (c) Deri-Kurniawan (Deri Kurniawan)
+*/
+```
+
+---
+
+# 6. SWITCHES — ПЕРЕКЛЮЧАТЕЛИ
+
+Источник: https://uiverse.io/mobinkakei/great-skunk-8
+
+Использовать для существующих переключателей настроек и других соответствующих элементов управления.
+
+Сохрани оригинальную механику переключения, тени и плавность анимации.
+
+HTML:
+
+```html
+<label class="label">
+    <div class="toggle">
+        <input class="toggle-state" type="checkbox" name="check" value="check">
+        <div class="indicator"></div>
+    </div>
+</label>
+```
+
+CSS:
+
+```css
+.label {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  color: #394a56;
+}
+
+.label-text {
+  margin-left: 16px;
+}
+
+.toggle {
+  isolation: isolate;
+  position: relative;
+  height: 30px;
+  width: 60px;
+  border-radius: 15px;
+  overflow: hidden;
+  box-shadow: -8px -4px 8px 0px #ffffff,
+    8px 4px 12px 0px #d1d9e6,
+    4px 4px 4px 0px #d1d9e6 inset,
+    -4px -4px 4px 0px #ffffff inset;
+}
+
+.toggle-state {
+  display: none;
+}
+
+.indicator {
+  height: 100%;
+  width: 200%;
+  background: #ecf0f3;
+  border-radius: 15px;
+  transform: translate3d(-75%, 0, 0);
+  transition: transform 0.4s cubic-bezier(0.85, 0.05, 0.18, 1.35);
+  box-shadow: -8px -4px 8px 0px #ffffff,
+    8px 4px 12px 0px #d1d9e6;
+}
+
+.toggle-state:checked ~ .indicator {
+  transform: translate3d(25%, 0, 0);
+}
+```
+
+Авторский комментарий:
+
+```css
+/* From Uiverse.io by mobinkakei - https://uiverse.io/mobinkakei/great-skunk-8
+MIT License, Copyright (c) mobinkakei (Mobeen)
+*/
+```
+
+---
+
+# 7. INPUT FIELDS — ПОЛЯ ВВОДА И ПОИСКА
+
+Источник: https://uiverse.io/Lakshay-art/curvy-earwig-22
+
+Интегрируй этот компонент в существующие поисковые поля и соответствующие элементы ввода.
+
+Сохрани:
+- Светящиеся границы.
+- Градиентные эффекты.
+- Анимацию вращения.
+- Визуальный эффект при наведении.
+- Реакцию на фокус.
+- Оригинальную геометрию компонента.
+
+Не добавляй отдельную сетку на весь экран, если это нарушит существующий интерфейс.
+
+HTML:
+
+```html
+<div class="grid"></div>
+<div id="poda">
+  <div class="glow"></div>
+  <div class="darkBorderBg"></div>
+  <div class="darkBorderBg"></div>
+  <div class="darkBorderBg"></div>
+
+  <div class="white"></div>
+
+  <div class="border"></div>
+
+  <div id="main">
+    <input placeholder="Search..." type="text" name="text" class="input" />
+    <div id="input-mask"></div>
+    <div id="pink-mask"></div>
+    <div class="filterBorder"></div>
+    <div id="filter-icon">
+      <svg
+        preserveAspectRatio="none"
+        height="27"
+        width="27"
+        viewBox="4.8 4.56 14.832 15.408"
+        fill="none"
+      >
+        <path
+          d="M8.16 6.65002H15.83C16.47 6.65002 16.99 7.17002 16.99 7.81002V9.09002C16.99 9.56002 16.7 10.14 16.41 10.43L13.91 12.64C13.56 12.93 13.33 13.51 13.33 13.98V16.48C13.33 16.83 13.1 17.29 12.81 17.47L12 17.98C11.24 18.45 10.2 17.92 10.2 16.99V13.91C10.2 13.5 9.97 12.98 9.73 12.69L7.52 10.36C7.23 10.08 7 9.55002 7 9.20002V7.87002C7 7.17002 7.52 6.65002 8.16 6.65002Z"
+          stroke="#d6d6e6"
+          stroke-width="1"
+          stroke-miterlimit="10"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        ></path>
+      </svg>
+    </div>
+    <div id="search-icon">
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        width="24"
+        viewBox="0 0 24 24"
+        stroke-width="2"
+        stroke-linejoin="round"
+        stroke-linecap="round"
+        height="24"
+        fill="none"
+        class="feather feather-search"
+      >
+        <circle stroke="url(#search)" r="8" cy="11" cx="11"></circle>
+        <line
+          stroke="url(#searchl)"
+          y2="16.65"
+          y1="22"
+          x2="16.65"
+          x1="22"
+        ></line>
+        <defs>
+          <linearGradient gradientTransform="rotate(50)" id="search">
+            <stop stop-color="#f8e7f8" offset="0%"></stop>
+            <stop stop-color="#b6a9b7" offset="50%"></stop>
+          </linearGradient>
+          <linearGradient id="searchl">
+            <stop stop-color="#b6a9b7" offset="0%"></stop>
+            <stop stop-color="#837484" offset="50%"></stop>
+          </linearGradient>
+        </defs>
+      </svg>
+    </div>
+  </div>
+</div>
+```
+
+CSS:
+
+```css
+.grid {
+  height: 800px;
+  width: 800px;
+  background-image: linear-gradient(to right, #0f0f10 1px, transparent 1px),
+    linear-gradient(to bottom, #0f0f10 1px, transparent 1px);
+  background-size: 1rem 1rem;
+  background-position: center center;
+  position: absolute;
+  z-index: -1;
+  filter: blur(1px);
+}
+.white,
+.border,
+.darkBorderBg,
+.glow {
+  max-height: 70px;
+  max-width: 314px;
+  height: 100%;
+  width: 100%;
+  position: absolute;
+  overflow: hidden;
+  z-index: -1;
+
+  border-radius: 12px;
+  filter: blur(3px);
+}
+.input {
+  background-color: #010201;
+  border: none;
+
+  width: 301px;
+  height: 56px;
+  border-radius: 10px;
+  color: white;
+  padding-inline: 59px;
+  font-size: 18px;
+}
+#poda {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.input::placeholder {
+  color: #c0b9c0;
+}
+
+.input:focus {
+  outline: none;
+}
+
+#main:focus-within > #input-mask {
+  display: none;
+}
+
+#input-mask {
+  pointer-events: none;
+  width: 100px;
+  height: 20px;
+  position: absolute;
+  background: linear-gradient(90deg, transparent, black);
+  top: 18px;
+  left: 70px;
+}
+#pink-mask {
+  pointer-events: none;
+  width: 30px;
+  height: 20px;
+  position: absolute;
+  background: #cf30aa;
+  top: 10px;
+  left: 5px;
+  filter: blur(20px);
+  opacity: 0.8;
+  //animation:leftright 4s ease-in infinite;
+  transition: all 2s;
+}
+#main:hover > #pink-mask {
+  //animation: rotate 4s linear infinite;
+  opacity: 0;
+}
+
+.white {
+  max-height: 63px;
+  max-width: 307px;
+  border-radius: 10px;
+  filter: blur(2px);
+}
+
+.white::before {
+  content: "";
+  z-index: -2;
+  text-align: center;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(83deg);
+  position: absolute;
+  width: 600px;
+  height: 600px;
+  background-repeat: no-repeat;
+  background-position: 0 0;
+  filter: brightness(1.4);
+  background-image: conic-gradient(
+    rgba(0, 0, 0, 0) 0%,
+    #a099d8,
+    rgba(0, 0, 0, 0) 8%,
+    rgba(0, 0, 0, 0) 50%,
+    #dfa2da,
+    rgba(0, 0, 0, 0) 58%
+  );
+  //  animation: rotate 4s linear infinite;
+  transition: all 2s;
+}
+.border {
+  max-height: 59px;
+  max-width: 303px;
+  border-radius: 11px;
+  filter: blur(0.5px);
+}
+.border::before {
+  content: "";
+  z-index: -2;
+  text-align: center;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(70deg);
+  position: absolute;
+  width: 600px;
+  height: 600px;
+  filter: brightness(1.3);
+  background-repeat: no-repeat;
+  background-position: 0 0;
+  background-image: conic-gradient(
+    #1c191c,
+    #402fb5 5%,
+    #1c191c 14%,
+    #1c191c 50%,
+    #cf30aa 60%,
+    #1c191c 64%
+  );
+  // animation: rotate 4s 0.1s linear infinite;
+  transition: all 2s;
+}
+.darkBorderBg {
+  max-height: 65px;
+  max-width: 312px;
+}
+.darkBorderBg::before {
+  content: "";
+  z-index: -2;
+  text-align: center;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(82deg);
+  position: absolute;
+  width: 600px;
+  height: 600px;
+  background-repeat: no-repeat;
+  background-position: 0 0;
+  background-image: conic-gradient(
+    rgba(0, 0, 0, 0),
+    #18116a,
+    rgba(0, 0, 0, 0) 10%,
+    rgba(0, 0, 0, 0) 50%,
+    #6e1b60,
+    rgba(0, 0, 0, 0) 60%
+  );
+  transition: all 2s;
+}
+#poda:hover > .darkBorderBg::before {
+  transform: translate(-50%, -50%) rotate(262deg);
+}
+#poda:hover > .glow::before {
+  transform: translate(-50%, -50%) rotate(240deg);
+}
+#poda:hover > .white::before {
+  transform: translate(-50%, -50%) rotate(263deg);
+}
+#poda:hover > .border::before {
+  transform: translate(-50%, -50%) rotate(250deg);
+}
+
+#poda:hover > .darkBorderBg::before {
+  transform: translate(-50%, -50%) rotate(-98deg);
+}
+#poda:hover > .glow::before {
+  transform: translate(-50%, -50%) rotate(-120deg);
+}
+#poda:hover > .white::before {
+  transform: translate(-50%, -50%) rotate(-97deg);
+}
+#poda:hover > .border::before {
+  transform: translate(-50%, -50%) rotate(-110deg);
+}
+
+#poda:focus-within > .darkBorderBg::before {
+  transform: translate(-50%, -50%) rotate(442deg);
+  transition: all 4s;
+}
+#poda:focus-within > .glow::before {
+  transform: translate(-50%, -50%) rotate(420deg);
+  transition: all 4s;
+}
+#poda:focus-within > .white::before {
+  transform: translate(-50%, -50%) rotate(443deg);
+  transition: all 4s;
+}
+#poda:focus-within > .border::before {
+  transform: translate(-50%, -50%) rotate(430deg);
+  transition: all 4s;
+}
+
+.glow {
+  overflow: hidden;
+  filter: blur(30px);
+  opacity: 0.4;
+  max-height: 130px;
+  max-width: 354px;
+}
+.glow:before {
+  content: "";
+  z-index: -2;
+  text-align: center;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(60deg);
+  position: absolute;
+  width: 999px;
+  height: 999px;
+  background-repeat: no-repeat;
+  background-position: 0 0;
+
+  background-image: conic-gradient(
+    #000,
+    #402fb5 5%,
+    #000 38%,
+    #000 50%,
+    #cf30aa 60%,
+    #000 87%
+  );
+
+  //animation: rotate 4s 0.3s linear infinite;
+  transition: all 2s;
+}
+
+@keyframes rotate {
+  100% {
+    transform: translate(-50%, -50%) rotate(450deg);
+  }
+}
+@keyframes leftright {
+  0% {
+    transform: translate(0px, 0px);
+    opacity: 1;
+  }
+
+  49% {
+    transform: translate(250px, 0px);
+    opacity: 0;
+  }
+  80% {
+    transform: translate(-40px, 0px);
+    opacity: 0;
+  }
+
+  100% {
+    transform: translate(0px, 0px);
+    opacity: 1;
+  }
+}
+
+#filter-icon {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+  max-height: 40px;
+  max-width: 38px;
+  height: 100%;
+  width: 100%;
+
+  isolation: isolate;
+  overflow: hidden;
+
+  border-radius: 10px;
+  background: linear-gradient(180deg, #161329, black, #1d1b4b);
+  border: 1px solid transparent;
+}
+.filterBorder {
+  height: 42px;
+  width: 40px;
+  position: absolute;
+  overflow: hidden;
+  top: 7px;
+  right: 7px;
+  border-radius: 10px;
+}
+
+.filterBorder::before {
+  content: "";
+
+  text-align: center;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(90deg);
+  position: absolute;
+  width: 600px;
+  height: 600px;
+  background-repeat: no-repeat;
+  background-position: 0 0;
+  filter: brightness(1.35);
+  background-image: conic-gradient(
+    rgba(0, 0, 0, 0),
+    #3d3a4f,
+    rgba(0, 0, 0, 0) 50%,
+    rgba(0, 0, 0, 0) 50%,
+    #3d3a4f,
+    rgba(0, 0, 0, 0) 100%
+  );
+  animation: rotate 4s linear infinite;
+}
+#main {
+  position: relative;
+}
+#search-icon {
+  position: absolute;
+  left: 20px;
+  top: 15px;
+}
+```
+
+Авторский комментарий:
+
+```css
+/* From Uiverse.io by Lakshay-art - https://uiverse.io/Lakshay-art/curvy-earwig-22
+MIT License, Copyright (c) Lakshay-art (Lakshay Gupta)
+*/
+```
+
+---
+
+# 8. LOGIN FORMS — ФОРМЫ АВТОРИЗАЦИИ
+
+Источник: https://uiverse.io/JohnnyCSilva/bad-cheetah-74
+
+Используй этот компонент для существующих форм входа и регистрации, если они присутствуют в проекте.
+
+Сохрани:
+- Расположение полей.
+- Иконки.
+- Кнопки.
+- Визуальную структуру.
+- Анимацию фокуса.
+- Взаимодействие с формой.
+
+Важно: не удаляй существующую авторизацию, валидацию, API-запросы и обработчики событий.
+
+Google и Apple должны оставаться функциональными только в том случае, если соответствующая авторизация уже реализована в проекте. Не создавай фиктивную авторизацию.
+
+HTML:
+
+```html
+<form class="form">
+    <div class="flex-column">
+      <label>Email </label></div>
+      <div class="inputForm">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" viewBox="0 0 32 32" height="20"><g data-name="Layer 3" id="Layer_3"><path d="m30.853 13.87a15 15 0 0 0 -29.729 4.082 15.1 15.1 0 0 0 12.876 12.918 15.6 15.6 0 0 0 2.016.13 14.85 14.85 0 0 0 7.715-2.145 1 1 0 1 0 -1.031-1.711 13.007 13.007 0 1 1 5.458-6.529 2.149 2.149 0 0 1 -4.158-.759v-10.856a1 1 0 0 0 -2 0v1.726a8 8 0 1 0 .2 10.325 4.135 4.135 0 0 0 7.83.274 15.2 15.2 0 0 0 .823-7.455zm-14.853 8.13a6 6 0 1 1 6-6 6.006 6.006 0 0 1 -6 6z"></path></g></svg>
+        <input placeholder="Enter your Email" class="input" type="text">
+      </div>
+
+    <div class="flex-column">
+      <label>Password </label></div>
+      <div class="inputForm">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" viewBox="-64 0 512 512" height="20"><path d="m336 512h-288c-26.453125 0-48-21.523438-48-48v-224c0-26.476562 21.546875-48 48-48h288c26.453125 0 48 21.523438 48 48v224c0 26.476562-21.546875 48-48 48zm-288-288c-8.8125 0-16 7.167969-16 16v224c0 8.832031 7.1875 16 16 16h288c8.8125 0 16-7.167969 16-16v-224c0-8.832031-7.1875-16-16-16zm0 0"></path><path d="m304 224c-8.832031 0-16-7.167969-16-16v-80c0-52.929688-43.070312-96-96-96s-96 43.070312-96 96v80c0 8.832031-7.167969 16-16 16s-16-7.167969-16-16v-80c0-70.59375 57.40625-128 128-128s128 57.40625 128 128v80c0 8.832031-7.167969 16-16 16zm0 0"></path></svg>
+        <input placeholder="Enter your Password" class="input" type="password">
+      </div>
+
+    <div class="flex-row">
+      <div>
+      <input type="radio">
+      <label>Remember me </label>
+      </div>
+      <span class="span">Forgot password?</span>
+    </div>
+    <button class="button-submit">Sign In</button>
+    <p class="p">Don't have an account? <span class="span">Sign Up</span>
+
+    </p><p class="p line">Or With</p>
+
+    <div class="flex-row">
+      <button class="btn google">
+        <svg xml:space="preserve" style="enable-background:new 0 0 512 512;" viewBox="0 0 512 512" y="0px" x="0px" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" id="Layer_1" width="20" version="1.1">
+<path d="M113.47,309.408L95.648,375.94l-65.139,1.378C11.042,341.211,0,299.9,0,256
+c0-42.451,10.324-82.483,28.624-117.732h0.014l57.992,10.632l25.404,57.644c-5.317,15.501-8.215,32.141-8.215,49.456
+C103.821,274.792,107.225,292.797,113.47,309.408z" style="fill:#FBBB00;"></path>
+<path d="M507.527,208.176C510.467,223.662,512,239.655,512,256c0,18.328-1.927,36.206-5.598,53.451
+c-12.462,58.683-45.025,109.925-90.134,146.187l-0.014-0.014l-73.044-3.727l-10.338-64.535
+c29.932-17.554,53.324-45.025,65.646-77.911h-136.89V208.176h138.887L507.527,208.176L507.527,208.176z" style="fill:#518EF8;"></path>
+<path d="M416.253,455.624l0.014,0.014C372.396,490.901,316.666,512,256,512
+c-97.491,0-182.252-54.491-225.491-134.681l82.961-67.91c21.619,57.698,77.278,98.771,142.53,98.771
+c28.047,0,54.323-7.582,76.87-20.818L416.253,455.624z" style="fill:#28B446;"></path>
+<path d="M419.404,58.936l-82.933,67.896c-23.335-14.586-50.919-23.012-80.471-23.012
+c-66.729,0-123.429,42.957-143.965,102.724l-83.397-68.276h-0.014C71.23,56.123,157.06,0,256,0
+C318.115,0,375.068,22.126,419.404,58.936z" style="fill:#F14336;"></path>
+
+</svg>
+
+        Google
+
+      </button><button class="btn apple">
+<svg xml:space="preserve" style="enable-background:new 0 0 22.773 22.773;" viewBox="0 0 22.773 22.773" y="0px" x="0px" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" id="Capa_1" width="20" height="20" version="1.1"> <g> <g> <path d="M15.769,0c0.053,0,0.106,0,0.162,0c0.13,1.606-0.483,2.806-1.228,3.675c-0.731,0.863-1.732,1.7-3.351,1.573c-0.108-1.583,0.506-2.694,1.25-3.561C13.292,0.879,14.557,0.16,15.769,0z"></path> <path d="M20.67,16.716c0,0.016,0,0.03,0,0.045c-0.455,1.378-1.104,2.559-1.896,3.655c-0.723,0.995-1.609,2.334-3.191,2.334c-1.367,0-2.275-0.879-3.676-0.903c-1.482-.024-2.297.735-3.652.926c-.155,0-.31,0-.462,0c-.995-.144-1.798-.932-2.383-1.642c-1.725-2.098-3.058-4.808-3.306-8.276c0-.34,0-.679,0-1.019c.105-2.482,1.311-4.5,2.914-5.478c.846-.52,2.009-.963,3.304-.765c.555.086,1.122.276,1.619.464c.471.181,1.06.502,1.618.485c.378-.011.754-.208,1.135-.347c1.116-.403,2.21-.865,3.652-.648c1.733.262,2.963,1.032,3.723,2.22c-1.466.933-2.625,2.339-2.427,4.74C17.818,14.688,19.086,15.964,20.67,16.716z"></path>
+</g></g></svg>
+
+        Apple
+
+</button></div></form>
+```
+
+CSS:
+
+```css
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background-color: #ffffff;
+  padding: 30px;
+  width: 450px;
+  border-radius: 20px;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+}
+
+::placeholder {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+}
+
+.form button {
+  align-self: flex-end;
+}
+
+.flex-column > label {
+  color: #151717;
+  font-weight: 600;
+}
+
+.inputForm {
+  border: 1.5px solid #ecedec;
+  border-radius: 10px;
+  height: 50px;
+  display: flex;
+  align-items: center;
+  padding-left: 10px;
+  transition: 0.2s ease-in-out;
+}
+
+.input {
+  margin-left: 10px;
+  border-radius: 10px;
+  border: none;
+  width: 100%;
+  height: 100%;
+}
+
+.input:focus {
+  outline: none;
+}
+
+.inputForm:focus-within {
+  border: 1.5px solid #2d79f3;
+}
+
+.flex-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+
+.flex-row > div > label {
+  font-size: 14px;
+  color: black;
+  font-weight: 400;
+}
+
+.span {
+  font-size: 14px;
+  margin-left: 5px;
+  color: #2d79f3;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.button-submit {
+  margin: 20px 0 10px 0;
+  background-color: #151717;
+  border: none;
+  color: white;
+  font-size: 15px;
+  font-weight: 500;
+  border-radius: 10px;
+  height: 50px;
+  width: 100%;
+  cursor: pointer;
+}
+
+.p {
+  text-align: center;
+  color: black;
+  font-size: 14px;
+  margin: 5px 0;
+}
+
+.btn {
+  margin-top: 10px;
+  width: 100%;
+  height: 50px;
+  border-radius: 10px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-weight: 500;
+  gap: 10px;
+  border: 1px solid #ededef;
+  background-color: white;
+  cursor: pointer;
+  transition: 0.2s ease-in-out;
+}
+
+.btn:hover {
+  border: 1px solid #2d79f3;
+  ;
+}
+```
+
+Авторский комментарий:
+
+```css
+/* From Uiverse.io by JohnnyCSilva - https://uiverse.io/JohnnyCSilva/bad-cheetah-74
+MIT License, Copyright (c) JohnnyCSilva (João Silva)
+*/
+```
+
+---
+
+# 9. PURCHASE BUTTONS — КНОПКИ ПОКУПКИ
+
+Источник: https://uiverse.io/fthisilak/bitter-termite-36
+
+Интегрируй компонент в существующие кнопки покупки и оплаты.
+
+Сохрани:
+- Анимацию смены иконок.
+- Появление иконки подтверждения.
+- Эффект наведения.
+- Эффект нажатия.
+- Плавность переходов.
+- Оригинальные SVG-иконки.
+
+Не изменяй бизнес-логику оплаты и не создавай фиктивное подтверждение платежа.
+
+HTML:
+
+```html
+<button class="pay-btn">
+  <span class="btn-text">Pay Now</span>
+  <div class="icon-container">
+    <svg viewBox="0 0 24 24" class="icon card-icon">
+      <path
+        d="M20,8H4V6H20M20,18H4V12H20M20,4H4C2.89,4 2,4.89 2,6V18C2,19.11 2.89,20 4,20H20C21.11,20 22,19.11 22,18V6C22,4.89 21.11,4 20,4Z"
+        fill="currentColor"
+      ></path>
+    </svg>
+    <svg viewBox="0 0 24 24" class="icon payment-icon">
+      <path
+        d="M2,17H22V21H2V17M6.25,7H9V6H6V3H18V6H15V7H17.75L19,17H5L6.25,7M9,10H15V8H9V10M9,13H15V11H9V13Z"
+        fill="currentColor"
+      ></path>
+    </svg>
+    <svg viewBox="0 0 24 24" class="icon dollar-icon">
+      <path
+        d="M11.8 10.9c-2.27-.59-3-1.2-3-2.15 0-1.09 1.01-1.85 2.7-1.85 1.78 0 2.44.85 2.5 2.1h2.21c-.07-1.72-1.12-3.3-3.21-3.81V3h-3v2.16c-1.94.42-3.5 1.68-3.5 3.61 0 2.31 1.91 3.46 4.7 4.13 2.5.6 3 1.48 3 2.41 0 .69-.49 1.79-2.7 1.79-2.06 0-2.87-.92-2.98-2.1h-2.2c.12 2.19 1.76 3.42 3.68 3.83V21h3v-2.15c1.95-.37 3.5-1.5 3.5-3.55 0-2.84-2.43-3.81-4.7-4.4z"
+        fill="currentColor"
+      ></path>
+    </svg>
+
+    <svg viewBox="0 0 24 24" class="icon wallet-icon default-icon">
+      <path
+        d="M21,18V19A2,2 0 0,1 19,21H5C3.89,21 3,20.1 3,19V5A2,2 0 0,1 5,3H19A2,2 0 0,1 21,5V6H12C10.89,6 10,6.9 10,8V16A2,2 0 0,0 12,18M12,16H22V8H12M16,13.5A1.5,1.5 0 0,1 14.5,12A1.5,1.5 0 0,1 16,10.5A1.5,1.5 0 0,1 17.5,12A1.5,1.5 0 0,1 16,13.5Z"
+        fill="currentColor"
+      ></path>
+    </svg>
+
+    <svg viewBox="0 0 24 24" class="icon check-icon">
+      <path
+        d="M9,16.17L4.83,12L3.41,13.41L9,19L21,7L19.59,5.59L9,16.17Z"
+        fill="currentColor"
+      ></path>
+    </svg>
+  </div>
+</button>
+```
+
+CSS:
+
+```css
+.pay-btn {
+  position: relative;
+  padding: 12px 24px;
+  font-size: 16px;
+  background: #1a1a1a;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transition: all 0.3s ease;
+}
+
+.pay-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.4);
+}
+
+.icon-container {
+  position: relative;
+  width: 24px;
+  height: 24px;
+}
+
+.icon {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 24px;
+  height: 24px;
+  color: #22c55e;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.default-icon {
+  opacity: 1;
+  visibility: visible;
+}
+
+.pay-btn:hover .icon {
+  animation: none;
+}
+
+.pay-btn:hover .wallet-icon {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.pay-btn:hover .card-icon {
+  animation: iconRotate 2.5s infinite;
+  animation-delay: 0s;
+}
+
+.pay-btn:hover .payment-icon {
+  animation: iconRotate 2.5s infinite;
+  animation-delay: 0.5s;
+}
+
+.pay-btn:hover .dollar-icon {
+  animation: iconRotate 2.5s infinite;
+  animation-delay: 1s;
+}
+
+.pay-btn:hover .check-icon {
+  animation: iconRotate 2.5s infinite;
+  animation-delay: 1.5s;
+}
+
+.pay-btn:active .icon {
+  animation: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: all 0.3s ease;
+}
+
+.pay-btn:active .check-icon {
+  animation: checkmarkAppear 0.6s ease forwards;
+  visibility: visible;
+}
+
+.btn-text {
+  font-weight: 600;
+  font-family:
+    system-ui,
+    -apple-system,
+    sans-serif;
+}
+
+@keyframes iconRotate {
+  0% {
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(10px) scale(0.5);
+  }
+  5% {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0) scale(1);
+  }
+  15% {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0) scale(1);
+  }
+  20% {
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-10px) scale(0.5);
+  }
+  100% {
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-10px) scale(0.5);
+  }
+}
+
+@keyframes checkmarkAppear {
+  0% {
+    opacity: 0;
+    transform: scale(0.5) rotate(-45deg);
+  }
+  50% {
+    opacity: 0.5;
+    transform: scale(1.2) rotate(0deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+```
+
+Авторский комментарий:
+
+```css
+/* From Uiverse.io by fthisilak - https://uiverse.io/fthisilak/bitter-termite-36
+MIT License, Copyright (c) fthisilak (Apollo Palette)
+*/
+```
+
+---
+
+# 10. ПРАВИЛА ИНТЕГРАЦИИ
+
+При внедрении компонентов соблюдай следующие технические требования:
+
+1. Сначала изучи существующую структуру проекта, используемый фреймворк, файловую архитектуру и глобальные стили.
+2. Не переписывай проект целиком.
+3. Не меняй расположение элементов.
+4. Не меняй существующую логику API.
+5. Не удаляй существующие обработчики событий.
+6. Не меняй маршрутизацию.
+7. Не ломай адаптивность.
+8. Не дублируй существующие компоненты без необходимости.
+9. Не допускай конфликтов CSS-классов.
+10. Сохраняй доступность элементов с клавиатуры.
+11. Используй существующую систему управления состояниями.
+12. Сохраняй все существующие функциональные возможности.
+
+### Адаптация компонентов
+
+Если исходный компонент содержит глобальные классы или ID, которые конфликтуют с проектом, используй изолированные имена классов или компонентные стили.
+
+Допускается адаптация HTML в JSX, Vue, Svelte или другой используемый формат.
+
+Допускается адаптация CSS под архитектуру проекта.
+
+Однако нельзя произвольно удалять оригинальные визуальные эффекты, менять геометрию или упрощать анимации.
+
+Сохраняй указанные лицензии и авторские комментарии в начале соответствующих добавляемых файлов или блоков кода.
+
+### Производительность
+
+- Избегай лишних перерисовок.
+- Не создавай бесконечные тяжёлые анимации без необходимости.
+- Используй GPU-friendly свойства там, где это уместно.
+- Не допускай скачков интерфейса во время загрузки.
+- Сохраняй стабильную работу на мобильных устройствах и компьютерах.
+
+---
+
+# 11. ФИНАЛЬНАЯ ПРОВЕРКА
+
+После интеграции проведи полную проверку проекта.
+
+Проверь:
+
+- Все логотипы Greenleaf заменены на TAVEN.
+- Все пять компонентов интегрированы в соответствующие существующие элементы.
+- Структура и расположение интерфейса не изменились.
+- Анимации работают корректно.
+- Все переключатели действительно переключаются.
+- Поиск продолжает работать.
+- Поля ввода принимают данные.
+- Авторизация работает через существующую систему.
+- Кнопки покупки не нарушают существующую платёжную логику.
+- Skeleton Loader отображается только во время соответствующей загрузки.
+- Нет конфликтов CSS.
+- Нет ошибок JavaScript.
+- Нет ошибок в консоли браузера.
+- Нет сломанных изображений.
+- Адаптивность сохранена.
+
+Если какой-либо компонент невозможно интегрировать без изменения архитектуры или нарушения существующей функциональности, сначала найди безопасный способ адаптации, а не удаляй существующую реализацию.
+
+## 12. ФОРМАТ ВЫПОЛНЕНИЯ
+
+Работай непосредственно с существующими файлами проекта.
+
+Не ограничивайся демонстрационным HTML или отдельной страницей-прототипом.
+
+После завершения:
+
+1. Перечисли изменённые файлы.
+2. Кратко опиши внесённые изменения.
+3. Укажи, где был заменён логотип.
+4. Укажи, куда интегрирован каждый компонент.
+5. Сообщи результаты проверки.
+6. Отдельно перечисли то, что не удалось реализовать, если такое имеется.
+
+**ГЛАВНЫЙ ПРИНЦИП TAVEN:**
+
+Не менять привычный интерфейс пользователя, а сделать каждое взаимодействие с ним визуально приятным, плавным, современным и естественным.
+
+Результат должен ощущаться как профессионально разработанный коммерческий продукт, а не как набор отдельных CSS-эффектов.
+
+Начинай с анализа проекта, затем переходи к аккуратной интеграции.

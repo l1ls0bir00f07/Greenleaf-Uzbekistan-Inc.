@@ -10,13 +10,17 @@ import com.example.data.CartItem
 import com.example.data.CartSummary
 import com.example.data.CategoryItem
 import com.example.data.DeliveryMethod
+import com.example.data.FeaturedTag
 import com.example.data.GreenleafRepository
 import com.example.data.GreenleafSeedData
+import com.example.data.HomeBannerItem
 import com.example.data.NotificationItem
 import com.example.data.OrderRecord
 import com.example.data.OrderStatus
 import com.example.data.PaymentMethod
 import com.example.data.ProductItem
+import com.example.data.ProductRatingStats
+import com.example.data.ProductReview
 import com.example.data.SavedAddress
 import com.example.data.SortOption
 import com.example.data.ThemeMode
@@ -24,11 +28,19 @@ import com.example.data.UiState
 import com.example.data.UserPreferencesStore
 import com.example.data.UserProfile
 import com.example.data.UserRole
+import com.example.data.ProductPageFilter
+import com.example.data.ProductsPage
 import com.example.data.LegalMetadata
+import com.example.util.combineFirstAndLastName
+import com.example.util.hasFirstAndLastName
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -64,6 +76,9 @@ sealed interface StoreDestination {
     data object TermsOfService : StoreDestination
     data object PrivacyPolicy : StoreDestination
     data object SavedAddresses : StoreDestination
+    data object MyReviews : StoreDestination
+    data object ProfileSettings : StoreDestination
+    data object HelpCenter : StoreDestination
     data class MapAddressPicker(
         val editingAddress: SavedAddress? = null,
         val applyToCheckout: Boolean = false
@@ -84,7 +99,8 @@ data class CatalogFilterState(
 class StoreViewModel(
     private val repository: GreenleafRepository,
     private val currentUserId: String,
-    private val prefsStore: UserPreferencesStore? = null
+    private val prefsStore: UserPreferencesStore? = null,
+    private val authDisplayName: String = ""
 ) : ViewModel() {
 
     private val isBootstrappedSuperAdmin: Boolean = repository.isBootstrappedAdmin()
@@ -134,34 +150,83 @@ class StoreViewModel(
         repository.observeBrands(isBootstrappedSuperAdmin)
             .toUiStateFlow("Brands")
 
-    val rawProducts: StateFlow<UiState<List<ProductItem>>> =
-        repository.observeProducts(isBootstrappedSuperAdmin)
+    private val _extraProductPages = MutableStateFlow<List<ProductItem>>(emptyList())
+    private val _isLoadingMoreProducts = MutableStateFlow(false)
+    val isLoadingMoreProducts: StateFlow<Boolean> = _isLoadingMoreProducts.asStateFlow()
+    private val _hasMoreProducts = MutableStateFlow(false)
+    val hasMoreProducts: StateFlow<Boolean> = _hasMoreProducts.asStateFlow()
+    private var lastHomeProductDoc: DocumentSnapshot? = null
+    private var productPaginationJob: Job? = null
+
+    private val rawProductsPage: StateFlow<UiState<ProductsPage>> =
+        repository.observeProductsFirstPage(
+            includeInactiveForBootstrapAdmin = isBootstrappedSuperAdmin,
+            pageSize = GreenleafRepository.PRODUCTS_PAGE_SIZE
+        )
+            .onEach { page ->
+                if (_extraProductPages.value.isEmpty()) {
+                    lastHomeProductDoc = page.lastDocument
+                    _hasMoreProducts.value = page.hasMore
+                }
+            }
             .toUiStateFlow("Products")
 
-    val categories: StateFlow<List<CategoryItem>> = rawCategories
+    val rawProducts: StateFlow<UiState<List<ProductItem>>> = rawProductsPage
         .map { state ->
-            val live = (state as? UiState.Success)?.data.orEmpty()
-            live.ifEmpty { GreenleafSeedData.categories }
+            when (state) {
+                is UiState.Success -> UiState.Success(state.data.items)
+                is UiState.Error -> state
+                UiState.Loading -> UiState.Loading
+            }
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), GreenleafSeedData.categories)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
+
+    private val _isRefreshingCatalog = MutableStateFlow(false)
+    val isRefreshingCatalog: StateFlow<Boolean> = _isRefreshingCatalog.asStateFlow()
+    private val _serverRefreshFailed = MutableStateFlow(false)
+
+    val categories: StateFlow<List<CategoryItem>> = rawCategories
+        .map { state -> (state as? UiState.Success)?.data.orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), emptyList())
 
     val brands: StateFlow<List<BrandItem>> = rawBrands
-        .map { state ->
-            val live = (state as? UiState.Success)?.data.orEmpty()
-            live.ifEmpty { GreenleafSeedData.brands }
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), GreenleafSeedData.brands)
+        .map { state -> (state as? UiState.Success)?.data.orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), emptyList())
 
-    val isUsingDemoCatalog: StateFlow<Boolean> = rawProducts
-        .map { state -> (state as? UiState.Success)?.data.isNullOrEmpty() }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), true)
+    val isUsingDemoCatalog: StateFlow<Boolean> = flowOf(false)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
-    val products: StateFlow<List<ProductItem>> = rawProducts
-        .map { state ->
-            val live = (state as? UiState.Success)?.data.orEmpty()
-            live.ifEmpty { GreenleafSeedData.products }
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), GreenleafSeedData.products)
+    val isCatalogLoading: StateFlow<Boolean> = combine(
+        rawProducts,
+        _isRefreshingCatalog
+    ) { firstPageState, refreshing ->
+        firstPageState is UiState.Loading || refreshing
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), true)
+
+    val isCatalogOffline: StateFlow<Boolean> = combine(
+        rawProducts,
+        _serverRefreshFailed
+    ) { firstPageState, refreshFailed ->
+        firstPageState is UiState.Error || (refreshFailed && (firstPageState as? UiState.Success)?.data.isNullOrEmpty())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), false)
+
+    val products: StateFlow<List<ProductItem>> = combine(
+        rawProducts,
+        _extraProductPages
+    ) { firstPageState, extra ->
+        val firstPage = (firstPageState as? UiState.Success)?.data.orEmpty()
+        mergeUniqueProducts(firstPage, extra)
+    }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), emptyList())
+
+    val rawHomeBanners: StateFlow<UiState<List<HomeBannerItem>>> =
+        repository.observeHomeBanners(isBootstrappedSuperAdmin)
+            .toUiStateFlow("HomeBanners")
+
+    val homeBanners: StateFlow<List<HomeBannerItem>> = rawHomeBanners
+        .map { state -> (state as? UiState.Success)?.data.orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), emptyList())
 
     // --- Centralized Optimistic Cart Engine ---
 
@@ -182,52 +247,22 @@ class StoreViewModel(
         _cachedLocalCart,
         _optimisticOverrides
     ) { remote, remoteLoaded, cached, overrides ->
-        val base = if (remoteLoaded) remote else cached
-        val byProductId = LinkedHashMap<String, CartItem>(base.size + overrides.size)
-        base.forEach { item ->
-            val pid = item.productId.ifBlank { item.id }
-            if (pid.isNotBlank() && item.quantity > 0L) {
-                byProductId[pid] = item
-            }
-        }
-        overrides.forEach { (pid, overrideItem) ->
-            if (overrideItem == null || overrideItem.quantity <= 0L) {
-                byProductId.remove(pid)
-            } else {
-                byProductId[pid] = overrideItem
-            }
-        }
-        byProductId.values.toList()
+        mergeCartItems(remote, remoteLoaded, cached, overrides)
     }
         .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), emptyList())
 
     val cartQuantities: StateFlow<Map<String, Long>> = cartItems
         .map { items ->
             items.associate { it.productId.ifBlank { it.id } to it.quantity }
         }
         .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), emptyMap())
 
     val cartSummary: StateFlow<CartSummary> = cartItems
-        .map { items ->
-            val totalItems = items.sumOf { it.quantity }.toInt()
-            val subtotal = items.sumOf { it.priceUzs * it.quantity }
-            val deliveryFee = if (subtotal == 0L || subtotal >= GreenleafSeedData.FREE_DELIVERY_THRESHOLD_UZS) {
-                0L
-            } else {
-                GreenleafSeedData.STANDARD_DELIVERY_FEE_UZS
-            }
-            CartSummary(
-                totalItems = totalItems,
-                uniqueProducts = items.size,
-                subtotalUzs = subtotal,
-                deliveryFeeUzs = deliveryFee,
-                totalUzs = subtotal + deliveryFee
-            )
-        }
+        .map(::computeCartSummary)
         .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, CartSummary())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), CartSummary())
 
     val favoriteIds: StateFlow<Set<String>> = run {
         var hasEmitted = false
@@ -251,6 +286,25 @@ class StoreViewModel(
     val myOrders: StateFlow<List<OrderRecord>> =
         repository.observeMyOrders(currentUserId)
             .toListStateFlow("MyOrders")
+
+    val allReviews: StateFlow<List<ProductReview>> =
+        repository.observeReviews()
+            .toListStateFlow("Reviews")
+
+    val myReviews: StateFlow<List<ProductReview>> = allReviews
+        .map { list -> list.filter { it.userId == currentUserId } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), emptyList())
+
+    val ratingStatsByProduct: StateFlow<Map<String, ProductRatingStats>> = allReviews
+        .map { list ->
+            list.groupBy { it.productId }
+                .mapValues { (_, items) ->
+                    val avg = items.map { it.rating.coerceIn(1, 5) }.average()
+                    ProductRatingStats(average = avg, count = items.size)
+                }
+        }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), emptyMap())
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val adminAllOrders: StateFlow<List<OrderRecord>> =
@@ -314,6 +368,38 @@ class StoreViewModel(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), false)
 
+    private val _localFullNameOverride = MutableStateFlow<String?>(null)
+    val candidateFullName: StateFlow<String> = combine(userProfile, _localFullNameOverride) { profState, localName ->
+        when {
+            !localName.isNullOrBlank() -> localName
+            profState is UiState.Success -> {
+                val remoteName = profState.data?.fullName.orEmpty().trim()
+                if (remoteName.isNotBlank() && !remoteName.equals("TAVEN Guest", ignoreCase = true)) {
+                    remoteName
+                } else {
+                    authDisplayName.trim()
+                }
+            }
+            else -> authDisplayName.trim()
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), authDisplayName.trim())
+
+    val needsNameSetup: StateFlow<Boolean> = combine(userProfile, _localFullNameOverride) { profState, localName ->
+        if (localName != null && hasFirstAndLastName(localName)) {
+            false
+        } else if (profState is UiState.Success) {
+            val remoteName = profState.data?.fullName.orEmpty().trim()
+            val candidate = if (remoteName.isNotBlank() && !remoteName.equals("TAVEN Guest", ignoreCase = true)) {
+                remoteName
+            } else {
+                authDisplayName.trim()
+            }
+            !hasFirstAndLastName(candidate)
+        } else {
+            false
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), false)
+
     private val _languageOverride = MutableStateFlow<AppLanguage?>(null)
     val language: StateFlow<AppLanguage> = combine(userProfile, _languageOverride) { prof, override ->
         override ?: AppLanguage.fromCode((prof as? UiState.Success)?.data?.language)
@@ -327,16 +413,45 @@ class StoreViewModel(
     private val _filterState = MutableStateFlow(CatalogFilterState())
     val filterState: StateFlow<CatalogFilterState> = _filterState.asStateFlow()
 
+    private val _catalogRemoteItems = MutableStateFlow<List<ProductItem>?>(null)
+    private val _isLoadingMoreCatalog = MutableStateFlow(false)
+    private val _hasMoreCatalog = MutableStateFlow(false)
+    private var lastCatalogDoc: DocumentSnapshot? = null
+    private var activeCatalogServerFilter = ProductPageFilter()
+    private var catalogPaginationJob: Job? = null
+
+    val isLoadingMoreCatalog: StateFlow<Boolean> = combine(
+        _catalogRemoteItems,
+        _isLoadingMoreCatalog,
+        _isLoadingMoreProducts
+    ) { remote, loadingCatalog, loadingHome ->
+        if (remote != null) loadingCatalog else loadingHome
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), false)
+
+    val hasMoreCatalog: StateFlow<Boolean> = combine(
+        _catalogRemoteItems,
+        _hasMoreCatalog,
+        _hasMoreProducts
+    ) { remote, hasMoreCat, hasMoreHome ->
+        if (remote != null) hasMoreCat else hasMoreHome
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), false)
+
     @OptIn(FlowPreview::class)
     val filteredProducts: StateFlow<List<ProductItem>> = combine(
         products,
-        _filterState.debounce(70L)
-    ) { all, filter ->
-        filteredProducts(all, filter)
+        _catalogRemoteItems,
+        _filterState.debounce(SEARCH_DEBOUNCE_MILLIS)
+    ) { homeLoaded, catalogServerItems, filter ->
+        val source = if (catalogServerItems != null && catalogServerItems.isNotEmpty()) {
+            catalogServerItems
+        } else {
+            homeLoaded
+        }
+        filteredProducts(source, filter)
     }
         .flowOn(Dispatchers.Default)
         .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), GreenleafSeedData.products)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), emptyList())
 
     private val _recentSearches = MutableStateFlow<List<String>>(emptyList())
     val recentSearches: StateFlow<List<String>> = _recentSearches.asStateFlow()
@@ -344,42 +459,273 @@ class StoreViewModel(
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
 
+    private val _localAvatarPath = MutableStateFlow<String?>(null)
+    val localAvatarPath: StateFlow<String?> = _localAvatarPath.asStateFlow()
+
+    private val _localBirthDate = MutableStateFlow<String?>(null)
+    val localBirthDate: StateFlow<String?> = _localBirthDate.asStateFlow()
+
+    private val _localGenderCode = MutableStateFlow<String?>(null)
+    val localGenderCode: StateFlow<String?> = _localGenderCode.asStateFlow()
+
+    private val _permOnboardingResolved = MutableStateFlow(false)
+    private val _permOnboardingDone = MutableStateFlow(false)
+    val needsPermissionOnboarding: StateFlow<Boolean> = combine(
+        _permOnboardingResolved,
+        _permOnboardingDone
+    ) { resolved, done -> resolved && !done }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), false)
+
+    private var deletionRestoreHandled = false
+
     init {
         if (prefsStore != null) {
-            viewModelScope.launch {
-                prefsStore.preferencesFlow.collect { snap ->
-                    _selectedCity.value = snap.selectedCity
-                    if (snap.recentSearches.isNotEmpty()) {
-                        _recentSearches.value = snap.recentSearches
-                    }
-                    if (_languageOverride.value == null && !snap.languageCode.isNullOrBlank()) {
-                        _languageOverride.value = AppLanguage.fromCode(snap.languageCode)
-                    }
-                    if (_themeOverride.value == null && !snap.themeModeCode.isNullOrBlank()) {
-                        _themeOverride.value = ThemeMode.fromCode(snap.themeModeCode)
-                    }
-                    if (snap.cachedCartUid == currentUserId && _cachedLocalCart.value.isEmpty() && snap.cachedCartItems.isNotEmpty()) {
-                        _cachedLocalCart.value = snap.cachedCartItems
-                    }
-                    if (snap.cachedAddressesUid == currentUserId && snap.cachedAddresses.isNotEmpty()) {
-                        _cachedSavedAddresses.value = snap.cachedAddresses
-                    }
-                    _cachedAddressesLoaded.value = true
-                    if (snap.acceptedTermsUid == currentUserId && !snap.acceptedTermsVersion.isNullOrBlank()) {
-                        _localAcceptedTermsVersion.value = snap.acceptedTermsVersion
-                    }
-                }
-            }
-            viewModelScope.launch {
-                cartItems.collect { currentCart ->
-                    if (_remoteCartLoaded.value || _optimisticOverrides.value.isNotEmpty()) {
-                        prefsStore.saveCartBackup(currentUserId, currentCart)
-                    }
-                }
-            }
+            observeLocalPreferences(prefsStore)
+            observeCartBackup(prefsStore)
         } else {
             _cachedAddressesLoaded.value = true
         }
+        bootstrapUserProfile()
+        observeCatalogFilterPagination()
+    }
+
+    override fun onCleared() {
+        productPaginationJob?.cancel()
+        catalogPaginationJob?.cancel()
+        lastHomeProductDoc = null
+        lastCatalogDoc = null
+        super.onCleared()
+    }
+
+    @OptIn(FlowPreview::class)
+    private fun observeCatalogFilterPagination() {
+        viewModelScope.launch {
+            _filterState
+                .map {
+                    ProductPageFilter(
+                        categoryId = it.selectedCategoryId,
+                        brand = it.selectedBrand,
+                        sortOption = it.sortOption
+                    )
+                }
+                .distinctUntilChanged()
+                .debounce(SEARCH_DEBOUNCE_MILLIS)
+                .collect { pageFilter ->
+                    val isDefaultFilter =
+                        pageFilter.categoryId == null &&
+                            pageFilter.brand == null &&
+                            pageFilter.sortOption == SortOption.POPULAR
+                    if (isDefaultFilter) {
+                        catalogPaginationJob?.cancel()
+                        activeCatalogServerFilter = pageFilter
+                        lastCatalogDoc = null
+                        _catalogRemoteItems.value = null
+                        _hasMoreCatalog.value = false
+                        _isLoadingMoreCatalog.value = false
+                        return@collect
+                    }
+                    val isConfirmedEmptyRemote =
+                        (rawProducts.value as? UiState.Success)?.data?.isEmpty() == true
+                    if (isConfirmedEmptyRemote) {
+                        return@collect
+                    }
+                    activeCatalogServerFilter = pageFilter
+                    lastCatalogDoc = null
+                    _hasMoreCatalog.value = false
+                    loadCatalogFirstPage(pageFilter)
+                }
+        }
+    }
+
+    private fun loadCatalogFirstPage(pageFilter: ProductPageFilter) {
+        catalogPaginationJob?.cancel()
+        catalogPaginationJob = viewModelScope.launch {
+            _isLoadingMoreCatalog.value = true
+            try {
+                val res = repository.fetchProductsPage(
+                    includeInactiveForBootstrapAdmin = isBootstrappedSuperAdmin,
+                    filter = pageFilter,
+                    lastDocument = null,
+                    pageSize = GreenleafRepository.PRODUCTS_PAGE_SIZE
+                )
+                res.onSuccess { page ->
+                    if (activeCatalogServerFilter == pageFilter) {
+                        _catalogRemoteItems.value = page.items
+                        lastCatalogDoc = page.lastDocument
+                        _hasMoreCatalog.value = page.hasMore
+                    }
+                }
+            } finally {
+                _isLoadingMoreCatalog.value = false
+            }
+        }
+    }
+
+    fun refreshCatalogFromServer() {
+        if (_isRefreshingCatalog.value) return
+        viewModelScope.launch {
+            _isRefreshingCatalog.value = true
+            try {
+                val res = repository.fetchProductsPage(
+                    includeInactiveForBootstrapAdmin = isBootstrappedSuperAdmin,
+                    filter = activeCatalogServerFilter,
+                    lastDocument = null,
+                    pageSize = GreenleafRepository.PRODUCTS_PAGE_SIZE
+                )
+                res.onSuccess { page ->
+                    _serverRefreshFailed.value = false
+                    _extraProductPages.value = emptyList()
+                    lastHomeProductDoc = page.lastDocument
+                    _hasMoreProducts.value = page.hasMore
+                    if (activeCatalogServerFilter != ProductPageFilter(sortOption = SortOption.POPULAR)) {
+                        _catalogRemoteItems.value = page.items
+                        lastCatalogDoc = page.lastDocument
+                        _hasMoreCatalog.value = page.hasMore
+                    } else {
+                        _catalogRemoteItems.value = null
+                    }
+                }.onFailure {
+                    _serverRefreshFailed.value = true
+                }
+            } finally {
+                _isRefreshingCatalog.value = false
+            }
+        }
+    }
+
+    fun loadMoreProducts() {
+        val cursor = lastHomeProductDoc ?: return
+        if (_isLoadingMoreProducts.value || !_hasMoreProducts.value) return
+        productPaginationJob?.cancel()
+        productPaginationJob = viewModelScope.launch {
+            _isLoadingMoreProducts.value = true
+            try {
+                val res = repository.fetchProductsPage(
+                    includeInactiveForBootstrapAdmin = isBootstrappedSuperAdmin,
+                    filter = ProductPageFilter(sortOption = SortOption.POPULAR),
+                    lastDocument = cursor,
+                    pageSize = GreenleafRepository.PRODUCTS_PAGE_SIZE
+                )
+                res.onSuccess { page ->
+                    if (page.items.isNotEmpty()) {
+                        _extraProductPages.update { existing -> mergeUniqueProducts(existing, page.items) }
+                    }
+                    lastHomeProductDoc = page.lastDocument ?: cursor
+                    _hasMoreProducts.value = page.hasMore
+                }
+            } finally {
+                _isLoadingMoreProducts.value = false
+            }
+        }
+    }
+
+    fun loadMoreCatalogProducts() {
+        if (_catalogRemoteItems.value == null) {
+            loadMoreProducts()
+            return
+        }
+        val cursor = lastCatalogDoc ?: return
+        if (_isLoadingMoreCatalog.value || !_hasMoreCatalog.value) return
+        val currentFilter = activeCatalogServerFilter
+        catalogPaginationJob?.cancel()
+        catalogPaginationJob = viewModelScope.launch {
+            _isLoadingMoreCatalog.value = true
+            try {
+                val res = repository.fetchProductsPage(
+                    includeInactiveForBootstrapAdmin = isBootstrappedSuperAdmin,
+                    filter = currentFilter,
+                    lastDocument = cursor,
+                    pageSize = GreenleafRepository.PRODUCTS_PAGE_SIZE
+                )
+                res.onSuccess { page ->
+                    if (activeCatalogServerFilter == currentFilter) {
+                        val existing = _catalogRemoteItems.value.orEmpty()
+                        _catalogRemoteItems.value = mergeUniqueProducts(existing, page.items)
+                        lastCatalogDoc = page.lastDocument ?: cursor
+                        _hasMoreCatalog.value = page.hasMore
+                    }
+                }
+            } finally {
+                _isLoadingMoreCatalog.value = false
+            }
+        }
+    }
+
+    private fun mergeUniqueProducts(
+        first: List<ProductItem>,
+        second: List<ProductItem>
+    ): List<ProductItem> {
+        if (second.isEmpty()) return first
+        val map = LinkedHashMap<String, ProductItem>(first.size + second.size)
+        first.forEach { map[it.id] = it }
+        second.forEach { if (!map.containsKey(it.id)) map[it.id] = it }
+        return map.values.toList()
+    }
+
+    private fun observeLocalPreferences(store: UserPreferencesStore) {
+        viewModelScope.launch {
+            store.preferencesFlow.collect(::applyPreferencesSnapshot)
+        }
+    }
+
+    private fun applyPreferencesSnapshot(snap: com.example.data.UserPreferencesSnapshot) {
+        _selectedCity.value = snap.selectedCity
+        if (snap.recentSearches.isNotEmpty()) {
+            _recentSearches.value = snap.recentSearches
+        }
+        if (_languageOverride.value == null && !snap.languageCode.isNullOrBlank()) {
+            _languageOverride.value = AppLanguage.fromCode(snap.languageCode)
+        }
+        if (_themeOverride.value == null && !snap.themeModeCode.isNullOrBlank()) {
+            _themeOverride.value = ThemeMode.fromCode(snap.themeModeCode)
+        }
+        if (snap.cachedCartUid == currentUserId && _cachedLocalCart.value.isEmpty() && snap.cachedCartItems.isNotEmpty()) {
+            _cachedLocalCart.value = snap.cachedCartItems
+        }
+        if (snap.cachedAddressesUid == currentUserId && snap.cachedAddresses.isNotEmpty()) {
+            _cachedSavedAddresses.value = snap.cachedAddresses
+        }
+        _cachedAddressesLoaded.value = true
+        if (snap.acceptedTermsUid == currentUserId && !snap.acceptedTermsVersion.isNullOrBlank()) {
+            _localAcceptedTermsVersion.value = snap.acceptedTermsVersion
+        }
+        _permOnboardingDone.value = snap.permissionOnboardingDoneUid == currentUserId
+        _permOnboardingResolved.value = true
+        if (snap.localProfileMetaUid == currentUserId) {
+            _localAvatarPath.value = snap.localAvatarPath
+            _localBirthDate.value = snap.localBirthDate
+            _localGenderCode.value = snap.localGenderCode
+        }
+        if (!deletionRestoreHandled &&
+            snap.deletionScheduledUid == currentUserId &&
+            snap.deletionScheduledAtMs != null
+        ) {
+            deletionRestoreHandled = true
+            val elapsedMs = System.currentTimeMillis() - snap.deletionScheduledAtMs
+            val windowMs = DELETION_GRACE_DAYS * 24L * 60L * 60L * 1000L
+            if (elapsedMs in 0..windowMs) {
+                viewModelScope.launch { prefsStore?.clearDeletionSchedule() }
+                val restoredMsg = if (language.value == AppLanguage.UZ) {
+                    "Xush kelibsiz! Profilingiz muvaffaqiyatli tiklandi."
+                } else {
+                    "С возвращением! Ваш профиль успешно восстановлен."
+                }
+                _snackbarMessage.value = restoredMsg
+            }
+        }
+    }
+
+    private fun observeCartBackup(store: UserPreferencesStore) {
+        viewModelScope.launch {
+            cartItems.collect { currentCart ->
+                if (_remoteCartLoaded.value || _optimisticOverrides.value.isNotEmpty()) {
+                    store.saveCartBackup(currentUserId, currentCart)
+                }
+            }
+        }
+    }
+
+    private fun bootstrapUserProfile() {
         viewModelScope.launch {
             repository.ensureUserProfileAndSeedIfAdmin()
         }
@@ -491,27 +837,84 @@ class StoreViewModel(
         allProducts: List<ProductItem>,
         filter: CatalogFilterState
     ): List<ProductItem> {
-        val q = filter.query.trim()
-        val hasQuery = q.isNotEmpty()
-        val filtered = allProducts.filter { p ->
-            if (!p.active) return@filter false
-            if (filter.selectedCategoryId != null && p.categoryId != filter.selectedCategoryId) return@filter false
-            if (filter.selectedBrand != null && !p.brand.equals(filter.selectedBrand, ignoreCase = true)) return@filter false
-            if (p.priceUzs !in filter.minPriceUzs..filter.maxPriceUzs) return@filter false
-            if (filter.discountedOnly && !p.hasDiscount) return@filter false
-            if (!hasQuery) return@filter true
-            p.nameRu.contains(q, ignoreCase = true) ||
-                p.nameUz.contains(q, ignoreCase = true) ||
-                p.brand.contains(q, ignoreCase = true) ||
-                p.descriptionRu.contains(q, ignoreCase = true) ||
-                p.descriptionUz.contains(q, ignoreCase = true)
+        val query = filter.query.trim()
+        val hasQuery = query.isNotEmpty()
+        val filtered = allProducts.filter { product ->
+            matchesCatalogFilter(product, filter, query, hasQuery)
         }
-        return when (filter.sortOption) {
-            SortOption.POPULAR -> filtered.sortedByDescending { it.popularity }
-            SortOption.NEWEST -> filtered.sortedByDescending { it.createdAt?.seconds ?: 0L }
-            SortOption.PRICE_ASC -> filtered.sortedBy { it.priceUzs }
-            SortOption.PRICE_DESC -> filtered.sortedByDescending { it.priceUzs }
+        return sortCatalogProducts(filtered, filter.sortOption)
+    }
+
+    private fun matchesCatalogFilter(
+        product: ProductItem,
+        filter: CatalogFilterState,
+        query: String,
+        hasQuery: Boolean
+    ): Boolean {
+        if (!product.active) return false
+        if (filter.selectedCategoryId != null && product.categoryId != filter.selectedCategoryId) return false
+        if (filter.selectedBrand != null && !product.brand.equals(filter.selectedBrand, ignoreCase = true)) return false
+        if (product.priceUzs !in filter.minPriceUzs..filter.maxPriceUzs) return false
+        if (filter.discountedOnly && !product.hasDiscount) return false
+        return !hasQuery || matchesSearchQuery(product, query)
+    }
+
+    private fun matchesSearchQuery(product: ProductItem, query: String): Boolean =
+        product.nameRu.contains(query, ignoreCase = true) ||
+            product.nameUz.contains(query, ignoreCase = true) ||
+            product.brand.contains(query, ignoreCase = true) ||
+            product.descriptionRu.contains(query, ignoreCase = true) ||
+            product.descriptionUz.contains(query, ignoreCase = true)
+
+    private fun sortCatalogProducts(
+        products: List<ProductItem>,
+        sortOption: SortOption
+    ): List<ProductItem> = when (sortOption) {
+        SortOption.POPULAR -> products.sortedByDescending { it.popularity }
+        SortOption.NEWEST -> products.sortedByDescending { it.createdAt?.seconds ?: 0L }
+        SortOption.PRICE_ASC -> products.sortedBy { it.priceUzs }
+        SortOption.PRICE_DESC -> products.sortedByDescending { it.priceUzs }
+    }
+
+    private fun mergeCartItems(
+        remote: List<CartItem>,
+        remoteLoaded: Boolean,
+        cached: List<CartItem>,
+        overrides: Map<String, CartItem?>
+    ): List<CartItem> {
+        val base = if (remoteLoaded) remote else cached
+        val byProductId = LinkedHashMap<String, CartItem>(base.size + overrides.size)
+        base.forEach { item ->
+            val pid = item.productId.ifBlank { item.id }
+            if (pid.isNotBlank() && item.quantity > 0L) {
+                byProductId[pid] = item
+            }
         }
+        overrides.forEach { (pid, overrideItem) ->
+            if (overrideItem == null || overrideItem.quantity <= 0L) {
+                byProductId.remove(pid)
+            } else {
+                byProductId[pid] = overrideItem
+            }
+        }
+        return byProductId.values.toList()
+    }
+
+    private fun computeCartSummary(items: List<CartItem>): CartSummary {
+        val totalItems = items.sumOf { it.quantity }.toInt()
+        val subtotal = items.sumOf { it.priceUzs * it.quantity }
+        val deliveryFee = if (subtotal == 0L || subtotal >= GreenleafSeedData.FREE_DELIVERY_THRESHOLD_UZS) {
+            0L
+        } else {
+            GreenleafSeedData.STANDARD_DELIVERY_FEE_UZS
+        }
+        return CartSummary(
+            totalItems = totalItems,
+            uniqueProducts = items.size,
+            subtotalUzs = subtotal,
+            deliveryFeeUzs = deliveryFee,
+            totalUzs = subtotal + deliveryFee
+        )
     }
 
     // --- Centralized Optimistic Ozon-Style Cart Mutations ---
@@ -734,6 +1137,81 @@ class StoreViewModel(
         }
     }
 
+    fun saveFullName(firstName: String, lastName: String, onComplete: (Boolean) -> Unit = {}) {
+        val combined = combineFirstAndLastName(firstName, lastName)
+        if (!hasFirstAndLastName(combined)) {
+            onComplete(false)
+            return
+        }
+        viewModelScope.launch {
+            val res = repository.updateFullName(combined)
+            if (res.isSuccess) {
+                _localFullNameOverride.value = combined
+            } else {
+                _snackbarMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Name save failed"
+            }
+            onComplete(res.isSuccess)
+        }
+    }
+
+    fun markPermissionOnboardingDone() {
+        _permOnboardingDone.value = true
+        if (prefsStore != null) {
+            viewModelScope.launch { prefsStore.savePermissionOnboardingDone(currentUserId) }
+        }
+    }
+
+    fun saveProfileDetails(
+        firstName: String,
+        lastName: String,
+        avatarPath: String?,
+        birthDate: String?,
+        genderCode: String?,
+        onComplete: (Boolean) -> Unit
+    ) {
+        val combined = combineFirstAndLastName(firstName, lastName)
+        if (!hasFirstAndLastName(combined)) {
+            onComplete(false)
+            return
+        }
+        viewModelScope.launch {
+            _localAvatarPath.value = avatarPath
+            _localBirthDate.value = birthDate
+            _localGenderCode.value = genderCode
+            prefsStore?.saveLocalProfileMeta(
+                uid = currentUserId,
+                avatarPath = avatarPath,
+                birthDate = birthDate,
+                genderCode = genderCode
+            )
+            val res = repository.updateFullName(combined)
+            if (res.isSuccess) {
+                _localFullNameOverride.value = combined
+            } else {
+                _snackbarMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Profile save failed"
+            }
+            onComplete(res.isSuccess)
+        }
+    }
+
+    fun requestEmailUpdate(newEmail: String, onComplete: (Result<Unit>) -> Unit) {
+        val user = Firebase.auth.currentUser
+        if (user == null) {
+            onComplete(Result.failure(IllegalStateException("Not authenticated")))
+            return
+        }
+        user.verifyBeforeUpdateEmail(newEmail.trim())
+            .addOnSuccessListener { onComplete(Result.success(Unit)) }
+            .addOnFailureListener { err -> onComplete(Result.failure(err)) }
+    }
+
+    fun scheduleProfileDeletion(onDone: () -> Unit) {
+        viewModelScope.launch {
+            prefsStore?.saveDeletionSchedule(currentUserId, System.currentTimeMillis())
+            onDone()
+        }
+    }
+
     fun placeOrder(
         customerName: String,
         customerPhone: String,
@@ -785,6 +1263,42 @@ class StoreViewModel(
         }
     }
 
+    fun submitProductReview(
+        product: ProductItem,
+        rating: Int,
+        comment: String,
+        successMsg: String? = null,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        val profile = (userProfile.value as? UiState.Success)?.data
+        val author = profile?.fullName?.trim().orEmpty().ifBlank { "TAVEN" }
+        viewModelScope.launch {
+            val res = repository.submitReview(
+                product = product,
+                authorName = author,
+                rating = rating,
+                comment = comment
+            )
+            if (res.isSuccess) {
+                if (!successMsg.isNullOrBlank()) _snackbarMessage.value = successMsg
+            } else {
+                _snackbarMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Review save error"
+            }
+            onComplete(res.isSuccess)
+        }
+    }
+
+    fun deleteProductReview(reviewId: String, successMsg: String? = null) {
+        viewModelScope.launch {
+            val res = repository.deleteReview(reviewId)
+            if (res.isSuccess) {
+                if (!successMsg.isNullOrBlank()) _snackbarMessage.value = successMsg
+            } else {
+                _snackbarMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Review delete error"
+            }
+        }
+    }
+
     // --- Admin Actions ---
 
     fun adminSeedCatalog() {
@@ -828,6 +1342,41 @@ class StoreViewModel(
         viewModelScope.launch {
             val res = repository.adminUpsertBrand(brand, isNew)
             onDone(res.isSuccess)
+        }
+    }
+
+    fun adminSaveHomeBanner(banner: HomeBannerItem, isNew: Boolean, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val res = repository.adminUpsertHomeBanner(banner, isNew)
+            if (res.isFailure) {
+                _snackbarMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Error saving banner"
+            }
+            onDone(res.isSuccess)
+        }
+    }
+
+    fun adminDeleteHomeBanner(bannerId: String) {
+        viewModelScope.launch {
+            val res = repository.adminDeleteHomeBanner(bannerId)
+            if (res.isFailure) {
+                _snackbarMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Error deleting banner"
+            }
+        }
+    }
+
+    fun adminToggleProductNewArrival(product: ProductItem, isNewArrival: Boolean) {
+        val nextTag = if (isNewArrival) {
+            FeaturedTag.NEW
+        } else if (product.featuredTag == FeaturedTag.NEW.code) {
+            FeaturedTag.NONE
+        } else {
+            return
+        }
+        viewModelScope.launch {
+            val res = repository.adminSetProductFeaturedTag(product.id, nextTag)
+            if (res.isFailure) {
+                _snackbarMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Error updating product tag"
+            }
         }
     }
 
@@ -894,5 +1443,7 @@ class StoreViewModel(
 
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5000L
+        const val SEARCH_DEBOUNCE_MILLIS = 300L
+        const val DELETION_GRACE_DAYS = 180L
     }
 }

@@ -15,7 +15,12 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
+import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -37,7 +42,17 @@ fun attemptAutoSignIn(
     onUnauthenticated: () -> Unit,
     scope: CoroutineScope
 ) {
-    if (Firebase.auth.currentUser != null) {
+    val currentUser = try {
+        if (com.google.firebase.FirebaseApp.getApps(context).isEmpty()) {
+            onUnauthenticated()
+            return
+        }
+        Firebase.auth.currentUser
+    } catch (_: Exception) {
+        onUnauthenticated()
+        return
+    }
+    if (currentUser != null) {
         onAuthSuccess()
         return
     }
@@ -124,6 +139,96 @@ fun onGoogleSignInClicked(
             SafeLogger.e("Auth", "Google Sign-In failed", e)
             onAuthError(e.localizedMessage ?: "Sign in failed")
         }
+    }
+}
+
+fun signInWithEmail(
+    email: String,
+    password: String,
+    onAuthSuccess: () -> Unit,
+    onAuthError: (String) -> Unit,
+    scope: CoroutineScope
+) {
+    val cleanEmail = email.trim()
+    scope.launch {
+        try {
+            Firebase.auth.signInWithEmailAndPassword(cleanEmail, password).await()
+            onAuthSuccess()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            SafeLogger.e("Auth", "Email sign-in failed", e)
+            onAuthError(mapFirebaseAuthErrorCode(e))
+        }
+    }
+}
+
+fun registerWithEmail(
+    email: String,
+    password: String,
+    fullName: String,
+    onAuthSuccess: () -> Unit,
+    onAuthError: (String) -> Unit,
+    scope: CoroutineScope
+) {
+    val cleanEmail = email.trim()
+    val cleanName = fullName.trim()
+    scope.launch {
+        try {
+            val result = Firebase.auth.createUserWithEmailAndPassword(cleanEmail, password).await()
+            if (cleanName.isNotBlank()) {
+                val profileUpdate = UserProfileChangeRequest.Builder()
+                    .setDisplayName(cleanName)
+                    .build()
+                runCatching { result.user?.updateProfile(profileUpdate)?.await() }
+            }
+            onAuthSuccess()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            SafeLogger.e("Auth", "Email registration failed", e)
+            onAuthError(mapFirebaseAuthErrorCode(e))
+        }
+    }
+}
+
+fun sendPasswordReset(
+    email: String,
+    onSuccess: () -> Unit,
+    onError: (String) -> Unit,
+    scope: CoroutineScope
+) {
+    val cleanEmail = email.trim()
+    scope.launch {
+        try {
+            Firebase.auth.sendPasswordResetEmail(cleanEmail).await()
+            onSuccess()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            SafeLogger.e("Auth", "Password reset failed", e)
+            onError(mapFirebaseAuthErrorCode(e))
+        }
+    }
+}
+
+private fun mapFirebaseAuthErrorCode(e: Exception): String {
+    val msg = e.message.orEmpty()
+    return when {
+        e is FirebaseAuthWeakPasswordException -> "weak_password"
+        e is FirebaseAuthUserCollisionException -> "email_in_use"
+        e is FirebaseAuthInvalidUserException -> "invalid_credentials"
+        e is FirebaseAuthInvalidCredentialsException -> {
+            if (msg.contains("malformed", ignoreCase = true) || msg.contains("badly formatted", ignoreCase = true)) {
+                "invalid_email"
+            } else {
+                "invalid_credentials"
+            }
+        }
+        msg.contains("OPERATION_NOT_ALLOWED", ignoreCase = true) -> "provider_disabled"
+        msg.contains("NETWORK", ignoreCase = true) -> "network"
+        msg.contains("TOO_MANY_REQUESTS", ignoreCase = true) -> "rate_limited"
+        else -> e.localizedMessage ?: "unknown"
     }
 }
 

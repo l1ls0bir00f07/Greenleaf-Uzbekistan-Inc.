@@ -57,7 +57,7 @@ object ReportExporter {
         validOrders.forEach { order ->
             order.items.forEach { line ->
                 val catId = productCategoryMap[line.productId] ?: "other"
-                val catName = categoryNameMap[catId] ?: "GREENLEAF"
+                val catName = categoryNameMap[catId] ?: "TAVEN"
                 categoryTotals[catName] = (categoryTotals[catName] ?: 0L) + (line.priceUzs * line.quantity)
             }
         }
@@ -92,37 +92,37 @@ object ReportExporter {
         var page = document.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
         var canvas: Canvas = page.canvas
 
-        val headerBgPaint = Paint().apply { color = Color.parseColor("#174D38") }
+        val headerBgPaint = Paint().apply { color = Color.parseColor("#4244E6") }
         val titlePaint = Paint().apply {
             color = Color.WHITE
             textSize = 20f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
         val subHeaderPaint = Paint().apply {
-            color = Color.parseColor("#E5E9E5")
+            color = Color.parseColor("#E6E8FF")
             textSize = 11f
         }
         val sectionPaint = Paint().apply {
-            color = Color.parseColor("#174D38")
+            color = Color.parseColor("#4244E6")
             textSize = 14f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
         val bodyPaint = Paint().apply {
-            color = Color.parseColor("#202820")
+            color = Color.parseColor("#111318")
             textSize = 10.5f
         }
         val mutedPaint = Paint().apply {
-            color = Color.parseColor("#777D76")
+            color = Color.parseColor("#646A78")
             textSize = 9.5f
         }
         val linePaint = Paint().apply {
-            color = Color.parseColor("#D8DDD6")
+            color = Color.parseColor("#E2E6F0")
             strokeWidth = 1f
         }
 
         // Top Brand Banner
         canvas.drawRect(0f, 0f, pageWidth.toFloat(), 84f, headerBgPaint)
-        canvas.drawText("GREENLEAF UZBEKISTAN", 32f, 38f, titlePaint)
+        canvas.drawText("TAVEN", 32f, 38f, titlePaint)
         val dateStr = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(Date())
         val subtitle = if (language == AppLanguage.UZ) {
             "Analitika va buyurtmalar hisoboti • $dateStr"
@@ -220,7 +220,7 @@ object ReportExporter {
         val sb = StringBuilder()
         // UTF-8 BOM so Microsoft Excel opens Cyrillic/Latin cleanly
         sb.append('\uFEFF')
-        sb.appendLine("GREENLEAF UZBEKISTAN — ANALYTICS & INVENTORY EXPORT")
+        sb.appendLine("TAVEN — ANALYTICS & INVENTORY EXPORT")
         sb.appendLine("Generated,${SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())}")
         sb.appendLine("Total Revenue (UZS),${analytics.totalRevenueUzs}")
         sb.appendLine("Average Order Value (UZS),${analytics.averageOrderValueUzs}")
