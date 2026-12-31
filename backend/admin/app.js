@@ -104,6 +104,13 @@
       uploadOk: 'Изображение загружено в облако',
       firestoreSetupTitle: 'Требуется подключение Firestore на сервере',
       firestoreSetupBody: 'Задайте переменные окружения FIREBASE_PROJECT_ID, FIRESTORE_DATABASE_ID и FIREBASE_SERVICE_ACCOUNT_JSON в панели Render и перезапустите сервис.',
+      diagMissingSa: 'FIREBASE_SERVICE_ACCOUNT_JSON: переменная не найдена или пуста на сервере (проверьте точное имя и нажмите Manual Deploy / Save & Deploy).',
+      diagInvalidSaJson: 'FIREBASE_SERVICE_ACCOUNT_JSON: значение не распознано как JSON или Base64 (вставьте полное содержимое файла сервисного ключа без лишних символов).',
+      diagMissingSaFields: 'FIREBASE_SERVICE_ACCOUNT_JSON: JSON прочитан, но в нём нет полей client_email или private_key (нужен ключ типа Service Account).',
+      diagSaLooksLikePath: 'FIREBASE_SERVICE_ACCOUNT_JSON: указан путь к файлу, а не сам текст JSON. Вставьте содержимое файла (или его Base64).',
+      diagMissingProject: 'FIREBASE_PROJECT_ID: не задан (и отсутствует project_id внутри ключа).',
+      diagMissingDb: 'FIRESTORE_DATABASE_ID: не задан (будет использована база (default)).',
+      diagWhitespaceKey: 'В имени одной из переменных Render обнаружены лишние пробелы — перепроверьте имена ключей.',
       status: {
         pending: 'Ожидает',
         confirmed: 'Подтверждён',
@@ -186,6 +193,13 @@
       uploadOk: 'Rasm bulutga yuklandi',
       firestoreSetupTitle: 'Serverda Firestore ulanishi kerak',
       firestoreSetupBody: 'Render panelida FIREBASE_PROJECT_ID, FIRESTORE_DATABASE_ID va FIREBASE_SERVICE_ACCOUNT_JSON o‘zgaruvchilarini sozlab, xizmatni qayta ishga tushiring.',
+      diagMissingSa: 'FIREBASE_SERVICE_ACCOUNT_JSON: serverda topilmadi yoki bo‘sh (kalit nomini tekshiring va Save & Deploy / Manual Deploy bosing).',
+      diagInvalidSaJson: 'FIREBASE_SERVICE_ACCOUNT_JSON: qiymat JSON yoki Base64 sifatida o‘qilmadi (kalit faylining to‘liq matnini qo‘ying).',
+      diagMissingSaFields: 'FIREBASE_SERVICE_ACCOUNT_JSON: JSON o‘qildi, lekin client_email yoki private_key maydoni yo‘q (Service Account kaliti kerak).',
+      diagSaLooksLikePath: 'FIREBASE_SERVICE_ACCOUNT_JSON: fayl yo‘li kiritilgan, JSON matni emas. Fayl ichidagi JSON (yoki Base64) ni joylashtiring.',
+      diagMissingProject: 'FIREBASE_PROJECT_ID: ko‘rsatilmagan (kalit ichida ham project_id topilmadi).',
+      diagMissingDb: 'FIRESTORE_DATABASE_ID: ko‘rsatilmagan ((default) baza ishlatiladi).',
+      diagWhitespaceKey: 'Render o‘zgaruvchilari nomida ortiqcha bo‘sh joy aniqlandi — nomlarni tekshiring.',
       status: {
         pending: 'Kutilmoqda',
         confirmed: 'Tasdiqlangan',
@@ -345,6 +359,22 @@
       if (status === 503) {
         banner.appendChild(el('strong', { text: t('firestoreSetupTitle') }));
         banner.appendChild(el('div', { text: t('firestoreSetupBody') }));
+        const diag = data && data.diagnostics;
+        if (diag && typeof diag === 'object') {
+          const issues = [];
+          if (diag.serviceAccountStatus === 'missing') issues.push(t('diagMissingSa'));
+          else if (diag.serviceAccountStatus === 'invalid_json') issues.push(t('diagInvalidSaJson'));
+          else if (diag.serviceAccountStatus === 'missing_fields') issues.push(t('diagMissingSaFields'));
+          else if (diag.serviceAccountStatus === 'looks_like_path') issues.push(t('diagSaLooksLikePath'));
+          if (!diag.hasProjectId) issues.push(t('diagMissingProject'));
+          if (!diag.hasDatabaseId) issues.push(t('diagMissingDb'));
+          if (diag.hasWhitespaceEnvKey) issues.push(t('diagWhitespaceKey'));
+          if (issues.length > 0) {
+            const list = el('ul', { className: 'config-diag-list' });
+            issues.forEach((msg) => list.appendChild(el('li', { text: msg })));
+            banner.appendChild(list);
+          }
+        }
       } else {
         banner.appendChild(el('strong', { text: data.error || 'Error loading dashboard' }));
       }

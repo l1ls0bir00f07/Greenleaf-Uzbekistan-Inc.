@@ -440,6 +440,17 @@ body {
   color: #7c4d03;
 }
 
+.config-diag-list {
+  margin: 10px 0 0 18px;
+  padding: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.config-diag-list li + li {
+  margin-top: 4px;
+}
+
 .kpi-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));

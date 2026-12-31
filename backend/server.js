@@ -637,11 +637,18 @@ export function createServer(options = {}) {
           return sendJson(req, res, 401, { error: 'Admin authentication required' }, config.allowedOrigins);
         }
         if (!firestoreAdmin.isConfigured()) {
+          const diagnostics = typeof firestoreAdmin.getConfigDiagnostics === 'function'
+            ? firestoreAdmin.getConfigDiagnostics()
+            : null;
           return sendJson(
             req,
             res,
             503,
-            { error: 'firestore_not_configured', message: 'Set FIREBASE_SERVICE_ACCOUNT_JSON, FIREBASE_PROJECT_ID, and FIRESTORE_DATABASE_ID.' },
+            {
+              error: 'firestore_not_configured',
+              message: 'Set FIREBASE_SERVICE_ACCOUNT_JSON, FIREBASE_PROJECT_ID, and FIRESTORE_DATABASE_ID.',
+              ...(diagnostics ? { diagnostics } : {}),
+            },
             config.allowedOrigins
           );
         }

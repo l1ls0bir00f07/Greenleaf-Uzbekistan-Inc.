@@ -515,7 +515,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { createAdminAuthService } from './adminAuth.js';
 import {
+  createFirestoreAdminClient,
   fromFirestoreDoc,
+  parseServiceAccountWithDiagnostics,
   sanitizePublicImageUrl,
   toFirestoreValue,
 } from './firestoreAdmin.js';
@@ -610,11 +612,14 @@ test('Admin Panel serves CSP-protected assets, enforces first-run setup lock, lo
       401
     );
 
-    // Missing Firestore Service Account returns explicit 503 (never fake data)
+    // Missing Firestore Service Account returns explicit 503 with safe non-secret diagnostics
     const dashRes = await fetch(`${baseUrl}/api/v1/admin/dashboard`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     assert.equal(dashRes.status, 503);
+    const dashBody = await dashRes.json();
+    assert.equal(dashBody.diagnostics?.serviceAccountStatus, 'missing');
+    assert.equal(dashBody.diagnostics?.hasProjectId, true);
 
     const publicCatRes = await fetch(`${baseUrl}/api/v1/public/catalog`);
     assert.equal(publicCatRes.status, 503);
@@ -654,4 +659,60 @@ test('Admin Panel serves CSP-protected assets, enforces first-run setup lock, lo
     fs.rmSync(tmpUploads, { recursive: true, force: true });
   }
 });
+
+test('parseServiceAccountWithDiagnostics tolerates Render paste formats and empty projectId falls back to key', () => {
+  const sample = {
+    type: 'service_account',
+    project_id: 'proj-from-key',
+    client_email: 'admin@proj-from-key.iam.gserviceaccount.com',
+    private_key: '-----BEGIN PRIVATE KEY-----\nABC123\n-----END PRIVATE KEY-----\n',
+  };
+  const plainJson = JSON.stringify(sample);
+
+  // Standard JSON with UTF-8 BOM and whitespace
+  const bomResult = parseServiceAccountWithDiagnostics(`\uFEFF  ${plainJson}\n`);
+  assert.equal(bomResult.status, 'ok');
+  assert.equal(bomResult.account.projectId, 'proj-from-key');
+
+  // Wrapped in single quotes
+  const quotedResult = parseServiceAccountWithDiagnostics(`'${plainJson}'`);
+  assert.equal(quotedResult.status, 'ok');
+
+  // Double-stringified JSON
+  const doubleEncodedResult = parseServiceAccountWithDiagnostics(JSON.stringify(plainJson));
+  assert.equal(doubleEncodedResult.status, 'ok');
+
+  // Raw unescaped newline inside JSON string literal
+  const rawNewlineJson = plainJson.replace('\\nABC123\\n', '\nABC123\n');
+  const rawNewlineResult = parseServiceAccountWithDiagnostics(rawNewlineJson);
+  assert.equal(rawNewlineResult.status, 'ok');
+  assert.equal(rawNewlineResult.account.privateKey.includes('\nABC123\n'), true);
+
+  // Base64-encoded JSON
+  const base64Json = Buffer.from(plainJson, 'utf8').toString('base64');
+  const base64Result = parseServiceAccountWithDiagnostics(base64Json);
+  assert.equal(base64Result.status, 'ok');
+
+  // Diagnostics classify bad inputs safely without exposing values
+  assert.equal(parseServiceAccountWithDiagnostics('').status, 'missing');
+  assert.equal(parseServiceAccountWithDiagnostics('/etc/secrets/firebase.json').status, 'looks_like_path');
+  assert.equal(parseServiceAccountWithDiagnostics('{broken').status, 'invalid_json');
+  assert.equal(parseServiceAccountWithDiagnostics('{"project_id":"only"}').status, 'missing_fields');
+
+  // Empty FIREBASE_PROJECT_ID falls back to service account project_id
+  const client = createFirestoreAdminClient({
+    firebaseProjectId: '',
+    firestoreDatabaseId: '',
+    serviceAccountJson: base64Json,
+  });
+  assert.equal(client.isConfigured(), true);
+  assert.deepEqual(client.getConfigDiagnostics(), {
+    hasProjectId: true,
+    hasExplicitProjectId: false,
+    hasDatabaseId: false,
+    serviceAccountStatus: 'ok',
+    hasWhitespaceEnvKey: false,
+  });
+});
+
 

@@ -109,26 +109,159 @@ export function toFirestoreFields(obj) {
   return fields;
 }
 
-function parseServiceAccount(rawJson) {
-  if (!rawJson) return null;
-  try {
-    const parsed = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson;
-    if (
-      parsed &&
-      typeof parsed.client_email === 'string' &&
-      typeof parsed.private_key === 'string' &&
-      parsed.private_key.includes('PRIVATE KEY')
-    ) {
-      return {
-        clientEmail: parsed.client_email.trim(),
-        privateKey: parsed.private_key.replace(/\\n/g, '\n'),
-        projectId: String(parsed.project_id || '').trim(),
-      };
+const REQUIRED_ENV_KEYS = new Set([
+  'FIREBASE_PROJECT_ID',
+  'FIRESTORE_DATABASE_ID',
+  'FIREBASE_SERVICE_ACCOUNT_JSON',
+]);
+
+function escapeControlCharsInJsonStrings(input) {
+  let out = '';
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < input.length; i += 1) {
+    const ch = input[i];
+    if (inString) {
+      if (escaped) {
+        out += ch;
+        escaped = false;
+        continue;
+      }
+      if (ch === '\\') {
+        out += ch;
+        escaped = true;
+        continue;
+      }
+      if (ch === '"') {
+        out += ch;
+        inString = false;
+        continue;
+      }
+      if (ch === '\n') {
+        out += '\\n';
+        continue;
+      }
+      if (ch === '\r') {
+        out += '\\r';
+        continue;
+      }
+      if (ch === '\t') {
+        out += '\\t';
+        continue;
+      }
+      out += ch;
+      continue;
     }
-    return null;
-  } catch {
-    return null;
+    if (ch === '"') inString = true;
+    out += ch;
   }
+  return out;
+}
+
+function tryJsonParseObject(raw) {
+  if (typeof raw !== 'string') return raw && typeof raw === 'object' ? raw : null;
+  const attempts = [raw];
+  const escaped = escapeControlCharsInJsonStrings(raw);
+  if (escaped !== raw) attempts.push(escaped);
+
+  for (const candidate of attempts) {
+    try {
+      let parsed = JSON.parse(candidate);
+      if (typeof parsed === 'string') {
+        const inner = parsed.trim();
+        parsed = JSON.parse(escapeControlCharsInJsonStrings(inner));
+      }
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed;
+      }
+    } catch {
+      // Try next tolerant parsing attempt.
+    }
+  }
+  return null;
+}
+
+function normalizePrivateKey(rawKey) {
+  return String(rawKey || '')
+    .replace(/\\\\n/g, '\n')
+    .replace(/\\n/g, '\n')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .trim();
+}
+
+export function parseServiceAccountWithDiagnostics(rawJson) {
+  if (rawJson === null || rawJson === undefined) {
+    return { account: null, status: 'missing' };
+  }
+  if (typeof rawJson === 'object' && !Array.isArray(rawJson)) {
+    const email = typeof rawJson.client_email === 'string' ? rawJson.client_email.trim() : '';
+    const key = normalizePrivateKey(rawJson.private_key);
+    if (!email || !key.includes('PRIVATE KEY')) {
+      return { account: null, status: 'missing_fields' };
+    }
+    return {
+      account: {
+        clientEmail: email,
+        privateKey: key,
+        projectId: String(rawJson.project_id || '').trim(),
+      },
+      status: 'ok',
+    };
+  }
+
+  let text = String(rawJson).replace(/^\uFEFF/, '').trim();
+  if (!text) {
+    return { account: null, status: 'missing' };
+  }
+
+  // Unwrap accidental surrounding single quotes added in shell/UI copy-paste.
+  if (text.length >= 2 && text.startsWith("'") && text.endsWith("'")) {
+    text = text.slice(1, -1).trim();
+  }
+
+  // Reject filesystem paths explicitly instead of reading arbitrary disk files.
+  if (/^(\/|[A-Za-z]:\\)/.test(text) || (!text.includes('{') && /\.json$/i.test(text))) {
+    return { account: null, status: 'looks_like_path' };
+  }
+
+  let parsed = tryJsonParseObject(text);
+
+  // Support Base64-encoded service account JSON (single-line safe in Render).
+  if (!parsed && /^[A-Za-z0-9+/=_\s-]+$/.test(text) && text.length >= 40) {
+    const compact = text.replace(/\s+/g, '');
+    try {
+      const decoded = Buffer.from(compact, 'base64').toString('utf8').replace(/^\uFEFF/, '').trim();
+      if (decoded.startsWith('{')) {
+        parsed = tryJsonParseObject(decoded);
+      }
+    } catch {
+      // Fall through to invalid_json status.
+    }
+  }
+
+  if (!parsed) {
+    return { account: null, status: 'invalid_json' };
+  }
+
+  const email = typeof parsed.client_email === 'string' ? parsed.client_email.trim() : '';
+  const key = normalizePrivateKey(parsed.private_key);
+  if (!email || !key.includes('PRIVATE KEY')) {
+    return { account: null, status: 'missing_fields' };
+  }
+
+  return {
+    account: {
+      clientEmail: email,
+      privateKey: key,
+      projectId: String(parsed.project_id || '').trim(),
+    },
+    status: 'ok',
+  };
+}
+
+function parseServiceAccount(rawJson) {
+  return parseServiceAccountWithDiagnostics(rawJson).account;
 }
 
 export function computeAdminAnalytics(products = [], categories = [], orders = [], users = []) {
@@ -198,19 +331,39 @@ export function createFirestoreAdminClient(options = {}) {
   let cachedTokenExpiresAt = 0;
 
   function resolveSettings() {
-    const sa = parseServiceAccount(options.serviceAccountJson ?? process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
-    const projectId = String(
-      options.firebaseProjectId ?? process.env.FIREBASE_PROJECT_ID ?? sa?.projectId ?? ''
+    const rawSa = options.serviceAccountJson !== undefined
+      ? options.serviceAccountJson
+      : process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+    const saResult = parseServiceAccountWithDiagnostics(rawSa);
+    const sa = saResult.account;
+    const rawProjectId = String(
+      options.firebaseProjectId || process.env.FIREBASE_PROJECT_ID || ''
     ).trim();
-    const databaseId = String(
-      options.firestoreDatabaseId ?? process.env.FIRESTORE_DATABASE_ID ?? '(default)'
-    ).trim() || '(default)';
-    return { sa, projectId, databaseId };
+    const projectId = rawProjectId || sa?.projectId || '';
+    const rawDatabaseId = String(
+      options.firestoreDatabaseId || process.env.FIRESTORE_DATABASE_ID || ''
+    ).trim();
+    const databaseId = rawDatabaseId || '(default)';
+    return { sa, saResult, rawProjectId, projectId, rawDatabaseId, databaseId };
   }
 
   function isConfigured() {
     const { sa, projectId } = resolveSettings();
     return Boolean(sa && projectId);
+  }
+
+  function getConfigDiagnostics() {
+    const { saResult, rawProjectId, projectId, rawDatabaseId } = resolveSettings();
+    const hasWhitespaceEnvKey = Object.keys(process.env).some(
+      (k) => k.trim() !== k && REQUIRED_ENV_KEYS.has(k.trim())
+    );
+    return {
+      hasProjectId: Boolean(projectId),
+      hasExplicitProjectId: Boolean(rawProjectId),
+      hasDatabaseId: Boolean(rawDatabaseId),
+      serviceAccountStatus: saResult.status,
+      hasWhitespaceEnvKey,
+    };
   }
 
   async function getAccessToken() {
@@ -593,6 +746,7 @@ export function createFirestoreAdminClient(options = {}) {
 
   return {
     isConfigured,
+    getConfigDiagnostics,
     getPublicCatalog,
     getDashboardSnapshot,
     upsertProduct,
