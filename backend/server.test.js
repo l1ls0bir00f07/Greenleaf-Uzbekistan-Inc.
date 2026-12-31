@@ -693,9 +693,22 @@ test('parseServiceAccountWithDiagnostics tolerates Render paste formats and empt
   const base64Result = parseServiceAccountWithDiagnostics(base64Json);
   assert.equal(base64Result.status, 'ok');
 
+  // Flattened single-line PEM private key repaired automatically
+  const flattenedKey = JSON.stringify({
+    ...sample,
+    private_key: '-----BEGIN PRIVATE KEY----- ABC123DEF456 -----END PRIVATE KEY-----',
+  });
+  const flattenedResult = parseServiceAccountWithDiagnostics(flattenedKey);
+  assert.equal(flattenedResult.status, 'ok');
+  assert.equal(
+    flattenedResult.account.privateKey,
+    '-----BEGIN PRIVATE KEY-----\nABC123DEF456\n-----END PRIVATE KEY-----\n'
+  );
+
   // Diagnostics classify bad inputs safely without exposing values
   assert.equal(parseServiceAccountWithDiagnostics('').status, 'missing');
   assert.equal(parseServiceAccountWithDiagnostics('/etc/secrets/firebase.json').status, 'looks_like_path');
+  assert.equal(parseServiceAccountWithDiagnostics('{"project_info":{},"client":[]}').status, 'wrong_file_google_services');
   assert.equal(parseServiceAccountWithDiagnostics('{broken').status, 'invalid_json');
   assert.equal(parseServiceAccountWithDiagnostics('{"project_id":"only"}').status, 'missing_fields');
 
@@ -712,6 +725,7 @@ test('parseServiceAccountWithDiagnostics tolerates Render paste formats and empt
     hasDatabaseId: false,
     serviceAccountStatus: 'ok',
     hasWhitespaceEnvKey: false,
+    hasCaseMismatchEnvKey: false,
   });
 });
 

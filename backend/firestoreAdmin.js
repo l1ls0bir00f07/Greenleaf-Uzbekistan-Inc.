@@ -182,12 +182,23 @@ function tryJsonParseObject(raw) {
 }
 
 function normalizePrivateKey(rawKey) {
-  return String(rawKey || '')
+  let key = String(rawKey || '')
     .replace(/\\\\n/g, '\n')
     .replace(/\\n/g, '\n')
     .replace(/\r\n/g, '\n')
     .replace(/\r/g, '\n')
     .trim();
+
+  // Repair PEM keys whose newlines were flattened into spaces during copy-paste.
+  if (key.includes('PRIVATE KEY') && !key.includes('\n')) {
+    const match = key.match(/^(-----BEGIN [A-Z0-9 ]+-----)\s+([A-Za-z0-9+/=\s]+?)\s+(-----END [A-Z0-9 ]+-----)$/);
+    if (match) {
+      const body = match[2].replace(/\s+/g, '');
+      const wrapped = body.match(/.{1,64}/g)?.join('\n') || body;
+      key = `${match[1]}\n${wrapped}\n${match[3]}\n`;
+    }
+  }
+  return key;
 }
 
 export function parseServiceAccountWithDiagnostics(rawJson) {
@@ -247,6 +258,9 @@ export function parseServiceAccountWithDiagnostics(rawJson) {
   const email = typeof parsed.client_email === 'string' ? parsed.client_email.trim() : '';
   const key = normalizePrivateKey(parsed.private_key);
   if (!email || !key.includes('PRIVATE KEY')) {
+    if (parsed.project_info || Array.isArray(parsed.client)) {
+      return { account: null, status: 'wrong_file_google_services' };
+    }
     return { account: null, status: 'missing_fields' };
   }
 
@@ -354,8 +368,12 @@ export function createFirestoreAdminClient(options = {}) {
 
   function getConfigDiagnostics() {
     const { saResult, rawProjectId, projectId, rawDatabaseId } = resolveSettings();
-    const hasWhitespaceEnvKey = Object.keys(process.env).some(
+    const envKeys = Object.keys(process.env);
+    const hasWhitespaceEnvKey = envKeys.some(
       (k) => k.trim() !== k && REQUIRED_ENV_KEYS.has(k.trim())
+    );
+    const hasCaseMismatchEnvKey = envKeys.some(
+      (k) => !REQUIRED_ENV_KEYS.has(k) && REQUIRED_ENV_KEYS.has(k.trim().toUpperCase())
     );
     return {
       hasProjectId: Boolean(projectId),
@@ -363,6 +381,7 @@ export function createFirestoreAdminClient(options = {}) {
       hasDatabaseId: Boolean(rawDatabaseId),
       serviceAccountStatus: saResult.status,
       hasWhitespaceEnvKey,
+      hasCaseMismatchEnvKey,
     };
   }
 

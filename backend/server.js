@@ -492,7 +492,7 @@ export function createServer(options = {}) {
           }
           const headers = {
             'Content-Type': adminAsset.contentType,
-            'Cache-Control': adminAsset.isHtml ? 'no-store' : 'public, max-age=300',
+            'Cache-Control': 'no-store',
             'X-Content-Type-Options': 'nosniff',
             'X-Frame-Options': 'DENY',
             'Referrer-Policy': 'no-referrer',

@@ -108,9 +108,11 @@
       diagInvalidSaJson: 'FIREBASE_SERVICE_ACCOUNT_JSON: значение не распознано как JSON или Base64 (вставьте полное содержимое файла сервисного ключа без лишних символов).',
       diagMissingSaFields: 'FIREBASE_SERVICE_ACCOUNT_JSON: JSON прочитан, но в нём нет полей client_email или private_key (нужен ключ типа Service Account).',
       diagSaLooksLikePath: 'FIREBASE_SERVICE_ACCOUNT_JSON: указан путь к файлу, а не сам текст JSON. Вставьте содержимое файла (или его Base64).',
+      diagWrongGoogleServices: 'FIREBASE_SERVICE_ACCOUNT_JSON: вставлен клиентский файл google-services.json вместо ключа Service Account. Скачайте ключ в Firebase Console → Настройки проекта → Сервисные аккаунты → Создать новый закрытый ключ.',
       diagMissingProject: 'FIREBASE_PROJECT_ID: не задан (и отсутствует project_id внутри ключа).',
       diagMissingDb: 'FIRESTORE_DATABASE_ID: не задан (будет использована база (default)).',
       diagWhitespaceKey: 'В имени одной из переменных Render обнаружены лишние пробелы — перепроверьте имена ключей.',
+      diagCaseMismatchKey: 'Имя одной из переменных Render указано в неверном регистре — используйте строго ЗАГЛАВНЫЕ буквы.',
       status: {
         pending: 'Ожидает',
         confirmed: 'Подтверждён',
@@ -197,9 +199,11 @@
       diagInvalidSaJson: 'FIREBASE_SERVICE_ACCOUNT_JSON: qiymat JSON yoki Base64 sifatida o‘qilmadi (kalit faylining to‘liq matnini qo‘ying).',
       diagMissingSaFields: 'FIREBASE_SERVICE_ACCOUNT_JSON: JSON o‘qildi, lekin client_email yoki private_key maydoni yo‘q (Service Account kaliti kerak).',
       diagSaLooksLikePath: 'FIREBASE_SERVICE_ACCOUNT_JSON: fayl yo‘li kiritilgan, JSON matni emas. Fayl ichidagi JSON (yoki Base64) ni joylashtiring.',
+      diagWrongGoogleServices: 'FIREBASE_SERVICE_ACCOUNT_JSON: Service Account kaliti o‘rniga google-services.json qo‘yilgan. Kalitni Firebase Console → Loyiha sozlamalari → Xizmat hisoblari bo‘limidan yuklab oling.',
       diagMissingProject: 'FIREBASE_PROJECT_ID: ko‘rsatilmagan (kalit ichida ham project_id topilmadi).',
       diagMissingDb: 'FIRESTORE_DATABASE_ID: ko‘rsatilmagan ((default) baza ishlatiladi).',
       diagWhitespaceKey: 'Render o‘zgaruvchilari nomida ortiqcha bo‘sh joy aniqlandi — nomlarni tekshiring.',
+      diagCaseMismatchKey: 'Render o‘zgaruvchisi nomi noto‘g‘ri registrda — faqat KATTA harflardan foydalaning.',
       status: {
         pending: 'Kutilmoqda',
         confirmed: 'Tasdiqlangan',
@@ -366,9 +370,11 @@
           else if (diag.serviceAccountStatus === 'invalid_json') issues.push(t('diagInvalidSaJson'));
           else if (diag.serviceAccountStatus === 'missing_fields') issues.push(t('diagMissingSaFields'));
           else if (diag.serviceAccountStatus === 'looks_like_path') issues.push(t('diagSaLooksLikePath'));
+          else if (diag.serviceAccountStatus === 'wrong_file_google_services') issues.push(t('diagWrongGoogleServices'));
           if (!diag.hasProjectId) issues.push(t('diagMissingProject'));
           if (!diag.hasDatabaseId) issues.push(t('diagMissingDb'));
           if (diag.hasWhitespaceEnvKey) issues.push(t('diagWhitespaceKey'));
+          if (diag.hasCaseMismatchEnvKey) issues.push(t('diagCaseMismatchKey'));
           if (issues.length > 0) {
             const list = el('ul', { className: 'config-diag-list' });
             issues.forEach((msg) => list.appendChild(el('li', { text: msg })));
