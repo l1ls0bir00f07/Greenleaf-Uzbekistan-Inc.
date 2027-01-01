@@ -165,7 +165,8 @@ fun AdminDashboardScreen(
         strings.adminTabOrders,
         strings.adminTabCustomers,
         strings.adminTabCatalogMeta,
-        strings.adminTabHomeContent
+        strings.adminTabHomeContent,
+        strings.adminTabPromos
     )
 
     val adminBackdrop = rememberLiquidBackdropState()
@@ -641,8 +642,14 @@ fun AdminDashboardScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
+                                    com.example.ui.components.UserAvatar(
+                                        displayName = cust.fullName.ifBlank { cust.email.ifBlank { cust.userId } },
+                                        avatarUrl = cust.avatarUrl,
+                                        size = 46.dp
+                                    )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(cust.fullName.ifBlank { cust.email }, style = MaterialTheme.typography.titleMedium)
                                         Text(cust.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -797,6 +804,19 @@ fun AdminDashboardScreen(
                     onSaveBanner = onSaveHomeBanner,
                     onDeleteBanner = onDeleteHomeBanner,
                     onToggleProductNewArrival = onToggleProductNewArrival,
+                    onMessage = onMessage
+                )
+
+                // 6: STARTUP PROMO BANNERS CONSTRUCTOR & EDITOR
+                6 -> AdminPromoBannersTab(
+                    lang = lang,
+                    strings = strings,
+                    homeBanners = homeBanners,
+                    products = products,
+                    categories = categories,
+                    brands = brands,
+                    onSaveBanner = onSaveHomeBanner,
+                    onDeleteBanner = onDeleteHomeBanner,
                     onMessage = onMessage
                 )
             }

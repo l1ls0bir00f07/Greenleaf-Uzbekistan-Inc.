@@ -675,6 +675,66 @@ class AppStrings(val lang: AppLanguage) {
     val retryBtn = t("Повторить", "Qayta urinish")
     val emptyCatalogTitle = t("Каталог пока пуст", "Katalog hozircha bo'sh")
 
+    // Startup Promo Banners & Banner Constructor
+    val adminTabPromos = t("Реклама", "Reklama")
+    val adminPromosTitle = t("Реклама при входе", "Kirishdagi reklama")
+    val adminPromosSubtitle = t(
+        "Конструктор полноэкранных сторис и всплывающих окон при запуске приложения с рабочими кнопками.",
+        "Ilova ochilganda ko'rsatiladigan to'liq ekranli storis va pastki oynalar konstruktori."
+    )
+    val adminCreateStoryPromo = t("Сторис при входе", "Kirish storisi")
+    val adminCreateSheetPromo = t("Окно снизу", "Pastki oyna")
+    val adminNoPromosYet = t(
+        "Пока нет рекламных баннеров при входе. Создайте сторис или всплывающее окно.",
+        "Hozircha kirish reklama bannerlari yo'q. Storis yoki pastki oyna yarating."
+    )
+    val promoConstructorCreateTitle = t("Конструктор баннера", "Banner konstruktori")
+    val promoConstructorEditTitle = t("Редактор баннера", "Banner tahrirlagichi")
+    val promoPreviewLabel = t("Предпросмотр", "Oldindan ko'rish")
+    val promoTestLaunchBtn = t("Протестировать на экране", "Ekranda sinash")
+    val promoDefaultCta = t("За покупками", "Xaridga o'tish")
+    val promoPreviewDefaultTitle = t("Выгодное предложение", "Foydali taklif")
+    val promoPreviewDefaultSubtitle = t("Откройте каталог TAVEN и выберите лучшее", "TAVEN katalogini oching va eng yaxshisini tanlang")
+    val promoFormatLabel = t("Формат показа", "Ko'rsatish formati")
+    val promoFormatStory = t("Полный экран (Сторис)", "To'liq ekran (Storis)")
+    val promoFormatSheet = t("Окно снизу (Sheet)", "Pastki oyna (Sheet)")
+    val promoQuickFillProduct = t("Заполнить из товара", "Mahsulotdan to'ldirish")
+    val promoBadgeLabel = t("Метка / бренд на ценнике", "Yorliq / brend")
+    val promoPriceLabel = t("Цена на ценнике", "Yangi narx")
+    val promoOldPriceLabel = t("Старая цена", "Eski narx")
+    val promoBgColorLabel = t("Цвет фона", "Fon rangi")
+    val promoBtnColorLabel = t("Цвет кнопки", "Tugma rangi")
+    val promoDecorationsLabel = t("Декор (фигуры на фоне)", "Bezak shakllar")
+    val promoDurationLabel = t("Таймер автозакрытия", "Avto-yopilish vaqti")
+    val promoFrequencyLabel = t("Частота показа", "Ko'rsatish tezligi")
+    val promoFreqSession = t("Раз за сессию", "Sessiyada 1 marta")
+    val promoFreqDay = t("Раз в день", "Kuniga 1 marta")
+    val promoFreqOnce = t("1 раз пользователю", "Foydalanuvchiga 1 marta")
+    val promoFreqAlways = t("При каждом входе", "Har kirishda")
+    val adminBannerTargetUrl = t("Ссылка HTTPS", "HTTPS havola")
+    val adminBannerTargetNone = t("Только закрыть", "Faqat yopish")
+    val adminBannerTargetUrlHint = t("https://...", "https://...")
+    val promoOpenPalette = t("Палитра", "Palitra")
+    val promoApplyColor = t("Выбрать цвет", "Rangni tanlash")
+    val promoHexColorLabel = t("HEX-код цвета", "HEX rang kodi")
+    val promoPickFromGallery = t("Из памяти устройства", "Qurilma xotirasidan")
+    val promoUseProductPhoto = t("Фото из карточки товара", "Mahsulot rasmini olish")
+    val promoImageSectionTitle = t("Изображение баннера", "Banner rasmi")
+    val promoImageUploadError = t(
+        "Не удалось загрузить фото в облако. Проверьте интернет или вставьте HTTPS-ссылку.",
+        "Rasmni bulutga yuklab bo‘lmadi. Internetni tekshiring yoki HTTPS havola kiriting."
+    )
+    val promoSearchProductsHint = t("Поиск товара или бренда...", "Mahsulot yoki brend qidirish...")
+    val promoAllFilter = t("Все", "Barchasi")
+    val promoProductFillEmpty = t("Товары не найдены", "Mahsulotlar topilmadi")
+    val promoTapToExpand = t("Нажмите, чтобы выбрать из всех товаров", "Barcha mahsulotlardan tanlash uchun bosing")
+    val promoSelectedProductPrefix = t("Выбрано:", "Tanlandi:")
+    val promoMorePresetsLabel = t("Готовые фоны / HTTPS-ссылка", "Tayyor fonlar / HTTPS havola")
+    val promoButtonColorTextLabel = t("Цвет текста кнопки", "Tugma matn rangi")
+    val promoTextColorLabel = t("Цвет текста", "Matn rangi")
+
+    fun promoDurationOption(sec: Long): String = t("${sec} сек", "${sec} son")
+
     fun appVersionLabel(versionName: String, versionCode: Int): String = t(
         "Версия $versionName ($versionCode)",
         "Versiya $versionName ($versionCode)"

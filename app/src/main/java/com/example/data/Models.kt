@@ -103,7 +103,12 @@ enum class FeaturedTag(val code: String) {
 
 enum class HomeBannerKind(val code: String) {
     HERO("hero"),
-    ANNOUNCEMENT("announcement");
+    ANNOUNCEMENT("announcement"),
+    STARTUP_STORY("startup_story"),
+    STARTUP_SHEET("startup_sheet");
+
+    val isStartupPromo: Boolean
+        get() = this == STARTUP_STORY || this == STARTUP_SHEET
 
     companion object {
         fun fromCode(raw: String?): HomeBannerKind =
@@ -115,11 +120,25 @@ enum class HomeBannerTargetType(val code: String) {
     CATALOG("catalog"),
     CATEGORY("category"),
     BRAND("brand"),
-    PRODUCT("product");
+    PRODUCT("product"),
+    URL("url"),
+    NONE("none");
 
     companion object {
         fun fromCode(raw: String?): HomeBannerTargetType =
             entries.firstOrNull { it.code.equals(raw, ignoreCase = true) } ?: CATALOG
+    }
+}
+
+enum class PromoDisplayFrequency(val code: String) {
+    ONCE_PER_SESSION("once_per_session"),
+    ONCE_PER_DAY("once_per_day"),
+    ONCE_PER_USER("once_per_user"),
+    ALWAYS("always");
+
+    companion object {
+        fun fromCode(raw: String?): PromoDisplayFrequency =
+            entries.firstOrNull { it.code.equals(raw, ignoreCase = true) } ?: ONCE_PER_SESSION
     }
 }
 
@@ -219,6 +238,7 @@ data class UserProfile(
     val acceptedTerms: Boolean = true,
     val acceptedTermsVersion: String = "",
     val acceptedTermsAt: String = "",
+    val avatarUrl: String? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -472,6 +492,17 @@ data class HomeBannerItem(
     val targetValue: String = "",
     val sortOrder: Long = 0L,
     val active: Boolean = true,
+    // Startup promo constructor fields (optional for legacy hero/announcement docs)
+    val bgColorHex: String = "",
+    val textColorHex: String = "",
+    val buttonColorHex: String = "",
+    val buttonTextColorHex: String = "",
+    val badgeText: String = "",
+    val priceLabel: String = "",
+    val oldPriceLabel: String = "",
+    val durationSec: Long = 5L,
+    val showDecorations: Boolean = true,
+    val displayFrequency: String = PromoDisplayFrequency.ONCE_PER_SESSION.code,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -480,6 +511,9 @@ data class HomeBannerItem(
 
     val targetTypeEnum: HomeBannerTargetType
         get() = HomeBannerTargetType.fromCode(targetType)
+
+    val displayFrequencyEnum: PromoDisplayFrequency
+        get() = PromoDisplayFrequency.fromCode(displayFrequency)
 
     fun localizedTitle(lang: AppLanguage): String =
         if (lang == AppLanguage.UZ) titleUz.ifBlank { titleRu } else titleRu.ifBlank { titleUz }

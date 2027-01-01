@@ -39,7 +39,8 @@ data class UserPreferencesSnapshot(
     val deletionScheduledUid: String? = null,
     val deletionScheduledAtMs: Long? = null,
     val dismissedReviewOrdersUid: String? = null,
-    val dismissedReviewOrderIds: Set<String> = emptySet()
+    val dismissedReviewOrderIds: Set<String> = emptySet(),
+    val seenStartupPromoDates: Map<String, String> = emptyMap()
 )
 
 class UserPreferencesStore(context: Context) {
@@ -65,6 +66,7 @@ class UserPreferencesStore(context: Context) {
         val DELETION_SCHEDULE_AT = stringPreferencesKey("deletion_schedule_at_ms")
         val DISMISSED_REVIEW_ORDERS_UID = stringPreferencesKey("dismissed_review_orders_uid")
         val DISMISSED_REVIEW_ORDERS_JSON = stringPreferencesKey("dismissed_review_orders_json")
+        val SEEN_STARTUP_PROMOS_JSON = stringPreferencesKey("seen_startup_promos_json")
     }
 
     val preferencesFlow: Flow<UserPreferencesSnapshot> = dataStore.data
@@ -117,7 +119,8 @@ class UserPreferencesStore(context: Context) {
                 deletionScheduledUid = prefs[Keys.DELETION_SCHEDULE_UID],
                 deletionScheduledAtMs = delAt,
                 dismissedReviewOrdersUid = prefs[Keys.DISMISSED_REVIEW_ORDERS_UID],
-                dismissedReviewOrderIds = decodeStringSet(prefs[Keys.DISMISSED_REVIEW_ORDERS_JSON].orEmpty())
+                dismissedReviewOrderIds = decodeStringSet(prefs[Keys.DISMISSED_REVIEW_ORDERS_JSON].orEmpty()),
+                seenStartupPromoDates = decodeStringMap(prefs[Keys.SEEN_STARTUP_PROMOS_JSON].orEmpty())
             )
         }
 
@@ -254,6 +257,31 @@ class UserPreferencesStore(context: Context) {
         dataStore.edit { prefs ->
             prefs[Keys.DISMISSED_REVIEW_ORDERS_UID] = uid
             prefs[Keys.DISMISSED_REVIEW_ORDERS_JSON] = arr.toString()
+        }
+    }
+
+    suspend fun saveSeenStartupPromoDates(seenMap: Map<String, String>) {
+        val obj = JSONObject()
+        seenMap.entries.take(80).forEach { (k, v) -> obj.put(k, v) }
+        dataStore.edit { prefs ->
+            prefs[Keys.SEEN_STARTUP_PROMOS_JSON] = obj.toString()
+        }
+    }
+
+    private fun decodeStringMap(raw: String): Map<String, String> {
+        if (raw.isBlank()) return emptyMap()
+        return try {
+            val obj = JSONObject(raw)
+            buildMap {
+                val iter = obj.keys()
+                while (iter.hasNext()) {
+                    val key = iter.next()
+                    val valStr = obj.optString(key)
+                    if (key.isNotBlank() && valStr.isNotBlank()) put(key, valStr)
+                }
+            }
+        } catch (_: Exception) {
+            emptyMap()
         }
     }
 

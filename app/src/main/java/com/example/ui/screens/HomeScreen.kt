@@ -177,6 +177,8 @@ fun HomeScreen(
                         val prod = products.firstOrNull { it.id == banner.targetValue }
                         if (prod != null) onProductClick(prod) else onOpenCatalogWithCategory(null)
                     }
+                    HomeBannerTargetType.URL -> Unit
+                    HomeBannerTargetType.NONE -> Unit
                     HomeBannerTargetType.CATALOG -> onOpenCatalogWithCategory(null)
                 }
             }

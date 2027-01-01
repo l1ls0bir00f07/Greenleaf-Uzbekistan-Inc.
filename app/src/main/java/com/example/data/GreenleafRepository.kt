@@ -469,6 +469,7 @@ class GreenleafRepository(
                     "acceptedTerms" to true,
                     "acceptedTermsVersion" to acceptedTermsVersion.take(32),
                     "acceptedTermsAt" to acceptedTermsAt.take(64),
+                    "avatarUrl" to (ImageStorageHelper.sanitizeCloudImageUrl(user.photoUrl?.toString())),
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -493,6 +494,11 @@ class GreenleafRepository(
                 }
                 if (existing.getString("darkMode").equals("system", ignoreCase = true)) {
                     updates["darkMode"] = ThemeMode.LIGHT.code
+                }
+                val existingAvatar = existing.getString("avatarUrl").orEmpty().trim()
+                val authPhotoUrl = ImageStorageHelper.sanitizeCloudImageUrl(user.photoUrl?.toString())
+                if (existingAvatar.isBlank() && !authPhotoUrl.isNullOrBlank()) {
+                    updates["avatarUrl"] = authPhotoUrl
                 }
                 if (updates.isNotEmpty()) {
                     updates["updatedAt"] = FieldValue.serverTimestamp()
@@ -682,6 +688,27 @@ class GreenleafRepository(
                 .setDisplayName(cleaned)
                 .build()
             runCatching { auth.currentUser?.updateProfile(profileUpdate)?.await() }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateUserAvatarUrl(avatarUrl: String?): Result<Unit> {
+        var path = "users/unauthenticated"
+        return try {
+            val uid = requireUserId()
+            val safeUrl = ImageStorageHelper.sanitizeCloudImageUrl(avatarUrl)
+            path = "users/$uid"
+            db.collection("users").document(uid).update(
+                mapOf(
+                    "avatarUrl" to safeUrl,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1031,10 +1058,7 @@ class GreenleafRepository(
                 )
             }
 
-            val paymentStatus = when (paymentMethod) {
-                PaymentMethod.ONLINE_PLACEHOLDER -> "pending_online_payment"
-                else -> "pending"
-            }
+            val paymentStatus = "pending"
 
             val orderPayload = mapOf(
                 "userId" to uid,
@@ -1061,15 +1085,13 @@ class GreenleafRepository(
             val orderRef = db.collection("orders").document(orderId)
             batch.set(orderRef, orderPayload)
 
-            // Update customer aggregate stats
-            val prevOrders = currentProfile?.ordersCount ?: 0L
-            val prevSpent = currentProfile?.totalSpentUzs ?: 0L
+            // Update customer aggregate stats atomically so rules >= check never races with cached profile
             val userRef = db.collection("users").document(uid)
             batch.update(
                 userRef,
                 mapOf(
-                    "ordersCount" to (prevOrders + 1L),
-                    "totalSpentUzs" to (prevSpent + total),
+                    "ordersCount" to FieldValue.increment(1L),
+                    "totalSpentUzs" to FieldValue.increment(total),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             )
@@ -1315,8 +1337,21 @@ class GreenleafRepository(
         val path = "home_banners/$safeId"
         return try {
             requireUserId()
+            val resolvedKind = HomeBannerKind.fromCode(banner.kind)
+            val resolvedTarget = HomeBannerTargetType.fromCode(banner.targetType)
+            val cleanTargetValue = when (resolvedTarget) {
+                HomeBannerTargetType.CATALOG, HomeBannerTargetType.NONE -> ""
+                HomeBannerTargetType.URL -> banner.targetValue.trim().take(300).let {
+                    if (it.startsWith("https://", ignoreCase = true)) it else ""
+                }
+                else -> banner.targetValue.trim().take(300)
+            }
+            val hexRegex = Regex("^#[0-9A-Fa-f]{6}$")
+            val cleanHex: (String) -> String = { raw ->
+                raw.trim().uppercase().takeIf { hexRegex.matches(it) }.orEmpty()
+            }
             val payload = mutableMapOf<String, Any>(
-                "kind" to HomeBannerKind.fromCode(banner.kind).code,
+                "kind" to resolvedKind.code,
                 "titleRu" to banner.titleRu.trim().take(120).ifBlank { "Баннер" },
                 "titleUz" to banner.titleUz.trim().take(120).ifBlank { banner.titleRu.trim().take(120).ifBlank { "Banner" } },
                 "subtitleRu" to banner.subtitleRu.trim().take(300),
@@ -1324,16 +1359,27 @@ class GreenleafRepository(
                 "ctaLabelRu" to banner.ctaLabelRu.trim().take(60),
                 "ctaLabelUz" to banner.ctaLabelUz.trim().take(60),
                 "imageKey" to banner.imageKey.ifBlank { "img_hero_botanical" }.take(120),
-                "targetType" to HomeBannerTargetType.fromCode(banner.targetType).code,
-                "targetValue" to banner.targetValue.trim().take(128),
+                "targetType" to resolvedTarget.code,
+                "targetValue" to cleanTargetValue,
                 "sortOrder" to banner.sortOrder.coerceIn(0L, 1000L),
                 "active" to banner.active,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            val cleanUrl = banner.imageUrl?.trim()?.takeIf { it.isNotEmpty() }?.take(600)
+            if (resolvedKind.isStartupPromo) {
+                payload["bgColorHex"] = cleanHex(banner.bgColorHex)
+                payload["textColorHex"] = cleanHex(banner.textColorHex)
+                payload["buttonColorHex"] = cleanHex(banner.buttonColorHex)
+                payload["buttonTextColorHex"] = cleanHex(banner.buttonTextColorHex)
+                payload["badgeText"] = banner.badgeText.trim().take(60)
+                payload["priceLabel"] = banner.priceLabel.trim().take(40)
+                payload["oldPriceLabel"] = banner.oldPriceLabel.trim().take(40)
+                payload["durationSec"] = banner.durationSec.coerceIn(2L, 30L)
+                payload["showDecorations"] = banner.showDecorations
+                payload["displayFrequency"] = PromoDisplayFrequency.fromCode(banner.displayFrequency).code
+            }
+            val cleanUrl = ImageStorageHelper.sanitizeCloudImageUrl(banner.imageUrl)
             val docRef = db.collection("home_banners").document(safeId)
-            val shouldCreate = isNew || banner.createdAt == null
-            if (shouldCreate) {
+            if (isNew) {
                 if (cleanUrl != null) {
                     payload["imageUrl"] = cleanUrl
                 }

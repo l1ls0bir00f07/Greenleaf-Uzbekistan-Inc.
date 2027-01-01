@@ -72,6 +72,7 @@ service cloud.firestore {
         data.acceptedTerms is bool &&
         (!('acceptedTermsVersion' in data) || (data.acceptedTermsVersion is string && data.acceptedTermsVersion.size() <= 32)) &&
         (!('acceptedTermsAt' in data) || (data.acceptedTermsAt is string && data.acceptedTermsAt.size() <= 64)) &&
+        (!('avatarUrl' in data) || data.avatarUrl == null || (data.avatarUrl is string && data.avatarUrl.size() <= 600)) &&
         data.createdAt is timestamp && data.createdAt <= request.time &&
         data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -162,7 +163,7 @@ service cloud.firestore {
         data.deliveryMethod in ['delivery', 'pickup'] &&
         data.pickupStore is string && data.pickupStore.size() <= 150 &&
         data.paymentMethod in ['cash', 'card', 'online_placeholder'] &&
-        data.paymentStatus in ['pending', 'authorized_demo', 'paid'] &&
+        data.paymentStatus in ['pending', 'pending_online_payment', 'authorized_demo', 'paid'] &&
         data.comment is string && data.comment.size() <= 500 &&
         data.items is list && data.items.size() >= 1 && data.items.size() <= 50 &&
         data.items[0] is map &&
@@ -175,7 +176,7 @@ service cloud.firestore {
     }
 
     function isValidHomeBanner(data) {
-      return data.kind in ['hero', 'announcement'] &&
+      return data.kind in ['hero', 'announcement', 'startup_story', 'startup_sheet'] &&
         data.titleRu is string && data.titleRu.size() >= 1 && data.titleRu.size() <= 120 &&
         data.titleUz is string && data.titleUz.size() >= 1 && data.titleUz.size() <= 120 &&
         data.subtitleRu is string && data.subtitleRu.size() <= 300 &&
@@ -184,10 +185,20 @@ service cloud.firestore {
         data.ctaLabelUz is string && data.ctaLabelUz.size() <= 60 &&
         data.imageKey is string && data.imageKey.size() >= 1 && data.imageKey.size() <= 120 &&
         (!('imageUrl' in data) || data.imageUrl == null || (data.imageUrl is string && data.imageUrl.size() <= 600)) &&
-        data.targetType in ['catalog', 'category', 'brand', 'product'] &&
-        data.targetValue is string && data.targetValue.size() <= 128 &&
+        data.targetType in ['catalog', 'category', 'brand', 'product', 'url', 'none'] &&
+        data.targetValue is string && data.targetValue.size() <= 300 &&
         data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
         data.active is bool &&
+        (!('bgColorHex' in data) || (data.bgColorHex is string && data.bgColorHex.size() <= 16)) &&
+        (!('textColorHex' in data) || (data.textColorHex is string && data.textColorHex.size() <= 16)) &&
+        (!('buttonColorHex' in data) || (data.buttonColorHex is string && data.buttonColorHex.size() <= 16)) &&
+        (!('buttonTextColorHex' in data) || (data.buttonTextColorHex is string && data.buttonTextColorHex.size() <= 16)) &&
+        (!('badgeText' in data) || (data.badgeText is string && data.badgeText.size() <= 60)) &&
+        (!('priceLabel' in data) || (data.priceLabel is string && data.priceLabel.size() <= 40)) &&
+        (!('oldPriceLabel' in data) || (data.oldPriceLabel is string && data.oldPriceLabel.size() <= 40)) &&
+        (!('durationSec' in data) || (data.durationSec is int && data.durationSec >= 2 && data.durationSec <= 30)) &&
+        (!('showDecorations' in data) || data.showDecorations is bool) &&
+        (!('displayFrequency' in data) || data.displayFrequency in ['once_per_session', 'once_per_day', 'once_per_user', 'always']) &&
         data.createdAt is timestamp && data.createdAt <= request.time &&
         data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -227,7 +238,7 @@ service cloud.firestore {
         incoming().ordersCount == 0 &&
         incoming().totalSpentUzs == 0 &&
         incoming().keys().hasAll(['userId', 'fullName', 'email', 'phone', 'city', 'address', 'savedAddresses', 'language', 'darkMode', 'role', 'ordersCount', 'totalSpentUzs', 'acceptedTerms', 'createdAt', 'updatedAt']) &&
-        incoming().keys().hasOnly(['userId', 'fullName', 'email', 'phone', 'city', 'address', 'savedAddresses', 'savedAddressEntries', 'language', 'darkMode', 'role', 'ordersCount', 'totalSpentUzs', 'acceptedTerms', 'acceptedTermsVersion', 'acceptedTermsAt', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'fullName', 'email', 'phone', 'city', 'address', 'savedAddresses', 'savedAddressEntries', 'language', 'darkMode', 'role', 'ordersCount', 'totalSpentUzs', 'acceptedTerms', 'acceptedTermsVersion', 'acceptedTermsAt', 'avatarUrl', 'createdAt', 'updatedAt']) &&
         isValidUser(incoming());
       allow update: if isValidId(userId) && isSignedIn() &&
         isValidUser(incoming()) &&
@@ -247,7 +258,7 @@ service cloud.firestore {
             isOwner(userId) &&
             incoming().role == existing().role &&
             (
-              incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'email', 'phone', 'city', 'address', 'savedAddresses', 'savedAddressEntries', 'language', 'darkMode', 'acceptedTerms', 'acceptedTermsVersion', 'acceptedTermsAt', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'email', 'phone', 'city', 'address', 'savedAddresses', 'savedAddressEntries', 'language', 'darkMode', 'acceptedTerms', 'acceptedTermsVersion', 'acceptedTermsAt', 'avatarUrl', 'updatedAt']) ||
               (
                 incoming().diff(existing()).affectedKeys().hasOnly(['ordersCount', 'totalSpentUzs', 'updatedAt']) &&
                 incoming().ordersCount >= existing().ordersCount &&
@@ -351,10 +362,10 @@ service cloud.firestore {
       allow list: if isSignedIn() && (resource.data.active == true || isBootstrappedAdmin());
       allow create: if isAdmin() && isValidId(bannerId) &&
         incoming().keys().hasAll(['kind', 'titleRu', 'titleUz', 'subtitleRu', 'subtitleUz', 'ctaLabelRu', 'ctaLabelUz', 'imageKey', 'targetType', 'targetValue', 'sortOrder', 'active', 'createdAt', 'updatedAt']) &&
-        incoming().keys().hasOnly(['kind', 'titleRu', 'titleUz', 'subtitleRu', 'subtitleUz', 'ctaLabelRu', 'ctaLabelUz', 'imageKey', 'imageUrl', 'targetType', 'targetValue', 'sortOrder', 'active', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['kind', 'titleRu', 'titleUz', 'subtitleRu', 'subtitleUz', 'ctaLabelRu', 'ctaLabelUz', 'imageKey', 'imageUrl', 'targetType', 'targetValue', 'sortOrder', 'active', 'bgColorHex', 'textColorHex', 'buttonColorHex', 'buttonTextColorHex', 'badgeText', 'priceLabel', 'oldPriceLabel', 'durationSec', 'showDecorations', 'displayFrequency', 'createdAt', 'updatedAt']) &&
         isValidHomeBanner(incoming());
       allow update: if isAdmin() && isValidId(bannerId) &&
-        incoming().keys().hasOnly(['kind', 'titleRu', 'titleUz', 'subtitleRu', 'subtitleUz', 'ctaLabelRu', 'ctaLabelUz', 'imageKey', 'imageUrl', 'targetType', 'targetValue', 'sortOrder', 'active', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['kind', 'titleRu', 'titleUz', 'subtitleRu', 'subtitleUz', 'ctaLabelRu', 'ctaLabelUz', 'imageKey', 'imageUrl', 'targetType', 'targetValue', 'sortOrder', 'active', 'bgColorHex', 'textColorHex', 'buttonColorHex', 'buttonTextColorHex', 'badgeText', 'priceLabel', 'oldPriceLabel', 'durationSec', 'showDecorations', 'displayFrequency', 'createdAt', 'updatedAt']) &&
         isValidHomeBanner(incoming()) &&
         incoming().createdAt == existing().createdAt;
       allow delete: if isAdmin() && isValidId(bannerId);

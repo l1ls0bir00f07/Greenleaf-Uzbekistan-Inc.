@@ -455,6 +455,8 @@ private fun AdminBannerCard(
                 val prodName = products.firstOrNull { it.id == banner.targetValue }?.localizedName(lang)
                 "${strings.adminBannerTargetProduct}: ${prodName ?: banner.targetValue}"
             }
+            HomeBannerTargetType.URL -> "${strings.adminBannerTargetUrl}: ${banner.targetValue}"
+            HomeBannerTargetType.NONE -> strings.adminBannerTargetNone
         }
     }
 
@@ -799,7 +801,7 @@ private fun HomeBannerEditorDialog(
                             )
                         }
                     }
-                    HomeBannerTargetType.CATALOG -> Unit
+                    HomeBannerTargetType.CATALOG, HomeBannerTargetType.URL, HomeBannerTargetType.NONE -> Unit
                 }
 
                 Row(

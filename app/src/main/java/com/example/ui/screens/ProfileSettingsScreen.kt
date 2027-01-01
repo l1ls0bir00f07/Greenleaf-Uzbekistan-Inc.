@@ -118,6 +118,7 @@ fun ProfileSettingsScreen(
     currentFullName: String,
     currentEmail: String,
     currentAvatarPath: String?,
+    currentAvatarUrl: String? = null,
     currentBirthDate: String?,
     currentGenderCode: String?,
     isSuperAdmin: Boolean,
@@ -130,6 +131,8 @@ fun ProfileSettingsScreen(
         genderCode: String?,
         onComplete: (Boolean) -> Unit
     ) -> Unit,
+    onUploadAvatar: ((Context, Uri, String?, (Result<String>) -> Unit) -> Unit)? = null,
+    onRemoveAvatar: (((Boolean) -> Unit) -> Unit)? = null,
     onRequestEmailUpdate: (newEmail: String, onComplete: (Result<Unit>) -> Unit) -> Unit,
     onSignOut: () -> Unit,
     onScheduleDeleteProfile: () -> Unit
@@ -157,23 +160,48 @@ fun ProfileSettingsScreen(
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
 
+    var avatarUrl by remember(currentAvatarUrl) { mutableStateOf(currentAvatarUrl) }
+    var isUploadingAvatar by remember { mutableStateOf(false) }
+    var avatarStatusMessage by remember { mutableStateOf<String?>(null) }
+    var avatarStatusIsError by remember { mutableStateOf(false) }
+
     val avatarPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
+            isUploadingAvatar = true
+            avatarStatusMessage = null
+            avatarStatusIsError = false
             scope.launch {
                 val savedPath = withContext(Dispatchers.IO) {
                     copyAvatarToInternalStorage(context, uid, uri)
                 }
                 if (savedPath != null) {
                     avatarPath = savedPath
-                    onSaveProfileDetails(
-                        firstName,
-                        lastName,
-                        savedPath,
-                        birthDate.ifBlank { null },
-                        genderCode.ifBlank { null }
-                    ) {}
+                }
+                if (onUploadAvatar != null) {
+                    onUploadAvatar(context, uri, savedPath) { res ->
+                        isUploadingAvatar = false
+                        res.onSuccess { uploadedUrl ->
+                            avatarUrl = uploadedUrl
+                            avatarStatusIsError = false
+                            avatarStatusMessage = "Фото профиля обновлено"
+                        }.onFailure { err ->
+                            avatarStatusIsError = true
+                            avatarStatusMessage = err.localizedMessage ?: "Не удалось загрузить фото в облако"
+                        }
+                    }
+                } else {
+                    isUploadingAvatar = false
+                    if (savedPath != null) {
+                        onSaveProfileDetails(
+                            firstName,
+                            lastName,
+                            savedPath,
+                            birthDate.ifBlank { null },
+                            genderCode.ifBlank { null }
+                        ) {}
+                    }
                 }
             }
         }
@@ -241,9 +269,7 @@ fun ProfileSettingsScreen(
                         Box(
                             modifier = Modifier
                                 .size(92.dp)
-                                .clip(CircleShape)
-                                .background(TavenIndigo)
-                                .clickable {
+                                .clickable(enabled = !isUploadingAvatar) {
                                     avatarPickerLauncher.launch(
                                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                     )
@@ -251,21 +277,27 @@ fun ProfileSettingsScreen(
                                 .testTag("profile_settings_avatar"),
                             contentAlignment = Alignment.Center
                         ) {
-                            val existingFile = avatarPath?.let { File(it) }?.takeIf { it.exists() }
-                            if (existingFile != null) {
-                                AsyncImage(
-                                    model = existingFile,
-                                    contentDescription = strings.profileAvatarUpload,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            } else {
-                                Text(
-                                    text = initials,
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = TavenWhite
-                                )
+                            com.example.ui.components.UserAvatar(
+                                displayName = listOf(firstName, lastName).filter { it.isNotBlank() }.joinToString(" ").ifBlank { currentFullName },
+                                avatarUrl = avatarUrl,
+                                localAvatarPath = avatarPath,
+                                size = 92.dp,
+                                containerColor = TavenIndigo
+                            )
+                            if (isUploadingAvatar) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(92.dp)
+                                        .clip(CircleShape)
+                                        .background(TavenObsidian.copy(alpha = 0.45f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    CircularProgressIndicator(
+                                        color = TavenWhite,
+                                        strokeWidth = 2.5.dp,
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
                             }
                         }
 
@@ -279,6 +311,7 @@ fun ProfileSettingsScreen(
                                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                     )
                                 },
+                                enabled = !isUploadingAvatar,
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
@@ -286,20 +319,27 @@ fun ProfileSettingsScreen(
                             ) {
                                 Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(strings.profileAvatarUpload)
+                                Text(if (isUploadingAvatar) "Загрузка..." else strings.profileAvatarUpload)
                             }
-                            if (!avatarPath.isNullOrBlank()) {
+                            if (!avatarPath.isNullOrBlank() || !avatarUrl.isNullOrBlank()) {
                                 IconButton(
+                                    enabled = !isUploadingAvatar,
                                     onClick = {
                                         deleteLocalAvatar(avatarPath)
                                         avatarPath = null
-                                        onSaveProfileDetails(
-                                            firstName,
-                                            lastName,
-                                            null,
-                                            birthDate.ifBlank { null },
-                                            genderCode.ifBlank { null }
-                                        ) {}
+                                        avatarUrl = null
+                                        avatarStatusMessage = null
+                                        if (onRemoveAvatar != null) {
+                                            onRemoveAvatar {}
+                                        } else {
+                                            onSaveProfileDetails(
+                                                firstName,
+                                                lastName,
+                                                null,
+                                                birthDate.ifBlank { null },
+                                                genderCode.ifBlank { null }
+                                            ) {}
+                                        }
                                     },
                                     modifier = Modifier.testTag("profile_settings_remove_avatar")
                                 ) {
@@ -310,6 +350,13 @@ fun ProfileSettingsScreen(
                                     )
                                 }
                             }
+                        }
+                        if (!avatarStatusMessage.isNullOrBlank()) {
+                            Text(
+                                text = avatarStatusMessage.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (avatarStatusIsError) MaterialTheme.colorScheme.error else TavenIndigo
+                            )
                         }
                     }
                 }

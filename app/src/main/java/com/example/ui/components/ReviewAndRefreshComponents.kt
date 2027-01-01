@@ -115,90 +115,66 @@ fun TavenPullToRefreshIndicator(
     topOffset: Dp = 12.dp,
     modifier: Modifier = Modifier
 ) {
-    val pullFraction = state.distanceFraction.coerceIn(0f, 1.35f)
-    if (!isRefreshing && pullFraction <= 0.02f) return
+    val pullFraction = state.distanceFraction.coerceIn(0f, 1.25f)
+    if (!isRefreshing && pullFraction <= 0.03f) return
 
-    val infiniteTransition = rememberInfiniteTransition(label = "taven_refresh_orbit")
-    val spinAngle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 900, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "taven_refresh_spin"
-    )
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 0.96f,
-        targetValue = 1.07f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 680, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "taven_refresh_pulse"
-    )
-    val smoothScale by animateFloatAsState(
-        targetValue = if (isRefreshing) pulseScale else (0.65f + 0.35f * pullFraction.coerceAtMost(1f)),
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "taven_indicator_scale"
-    )
-    val translateY = (topOffset.value + pullFraction.coerceAtMost(1.2f) * 56f).dp
-    val ringBrush = remember {
-        Brush.sweepGradient(listOf(TavenIndigo, TavenViolet, TavenSkyCyan, TavenIndigo))
-    }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val baseOffsetPx = remember(density, topOffset) { with(density) { topOffset.toPx() } }
+    val travelPx = remember(density) { with(density) { 44.dp.toPx() } }
 
     Box(
         modifier = modifier
-            .padding(top = translateY)
             .graphicsLayer {
-                scaleX = smoothScale
-                scaleY = smoothScale
-                alpha = if (isRefreshing) 1f else pullFraction.coerceIn(0.15f, 1f)
+                val p = if (isRefreshing) 1f else pullFraction.coerceAtMost(1.1f)
+                translationY = baseOffsetPx + p * travelPx
+                alpha = if (isRefreshing) 1f else (pullFraction * 1.4f).coerceIn(0f, 1f)
+                val s = if (isRefreshing) 1f else (0.78f + 0.22f * pullFraction.coerceAtMost(1f))
+                scaleX = s
+                scaleY = s
             }
             .shadow(
-                elevation = if (isRefreshing) 10.dp else 5.dp,
+                elevation = 3.dp,
                 shape = CircleShape,
-                ambientColor = TavenIndigo.copy(alpha = 0.25f),
-                spotColor = TavenIndigo.copy(alpha = 0.30f)
+                ambientColor = Color.Black.copy(alpha = 0.08f),
+                spotColor = Color.Black.copy(alpha = 0.10f)
             )
-            .size(48.dp)
+            .size(38.dp)
             .clip(CircleShape)
             .background(TavenWhite)
-            .border(1.dp, TavenIndigoBorder, CircleShape)
+            .border(0.8.dp, TavenOutlineLight, CircleShape)
             .testTag("taven_refresh_indicator"),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(
-            modifier = Modifier
-                .size(38.dp)
-                .graphicsLayer {
-                    rotationZ = if (isRefreshing) spinAngle else pullFraction * 240f
-                }
-        ) {
-            val strokePx = 3.2.dp.toPx()
-            drawCircle(
-                color = TavenIndigoSoft,
-                style = Stroke(width = strokePx)
+        if (isRefreshing) {
+            CircularProgressIndicator(
+                color = TavenIndigo,
+                trackColor = TavenIndigoSoft,
+                strokeWidth = 2.4.dp,
+                modifier = Modifier.size(20.dp)
             )
-            val sweep = if (isRefreshing) 240f else (pullFraction.coerceIn(0f, 1f) * 300f)
-            drawArc(
-                brush = ringBrush,
-                startAngle = -90f,
-                sweepAngle = sweep,
-                useCenter = false,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round)
-            )
+        } else {
+            val clamped = pullFraction.coerceIn(0f, 1f)
+            Canvas(
+                modifier = Modifier
+                    .size(20.dp)
+                    .graphicsLayer {
+                        rotationZ = clamped * 220f
+                    }
+            ) {
+                val stroke = 2.4.dp.toPx()
+                drawCircle(
+                    color = TavenIndigoSoft,
+                    style = Stroke(width = stroke)
+                )
+                drawArc(
+                    color = TavenIndigo,
+                    startAngle = -90f,
+                    sweepAngle = clamped * 270f,
+                    useCenter = false,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round)
+                )
+            }
         }
-        Icon(
-            imageVector = Icons.Rounded.Refresh,
-            contentDescription = null,
-            tint = TavenIndigo,
-            modifier = Modifier
-                .size(20.dp)
-                .graphicsLayer {
-                    rotationZ = if (isRefreshing) spinAngle else pullFraction * 180f
-                }
-        )
     }
 }
 

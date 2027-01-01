@@ -21,6 +21,7 @@ import com.example.data.PaymentMethod
 import com.example.data.ProductItem
 import com.example.data.ProductRatingStats
 import com.example.data.ProductReview
+import com.example.data.PromoDisplayFrequency
 import com.example.data.SavedAddress
 import com.example.data.SortOption
 import com.example.data.ThemeMode
@@ -57,6 +58,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -298,6 +300,14 @@ class StoreViewModel(
     private val _dismissedReviewOrderIds = MutableStateFlow<Set<String>>(emptySet())
     val dismissedReviewOrderIds: StateFlow<Set<String>> = _dismissedReviewOrderIds.asStateFlow()
 
+    private val _seenPromosLoaded = MutableStateFlow(false)
+    private val _seenStartupPromoDates = MutableStateFlow<Map<String, String>>(emptyMap())
+    private val _sessionShownPromoIds = MutableStateFlow<Set<String>>(emptySet())
+    private val _startupPromoResolvedForLaunch = MutableStateFlow(false)
+    private val _launchStartupPromo = MutableStateFlow<HomeBannerItem?>(null)
+
+    val pendingStartupPromo: StateFlow<HomeBannerItem?> = _launchStartupPromo.asStateFlow()
+
     val pendingReviewOrder: StateFlow<OrderRecord?> = combine(
         myOrders,
         myReviews,
@@ -504,6 +514,36 @@ class StoreViewModel(
         }
         bootstrapUserProfile()
         observeCatalogFilterPagination()
+        evaluateStartupPromoOnce()
+    }
+
+    private fun evaluateStartupPromoOnce() {
+        viewModelScope.launch {
+            combine(rawHomeBanners, _seenPromosLoaded, _seenStartupPromoDates) { bannersState, loaded, seenDates ->
+                Triple(bannersState, loaded, seenDates)
+            }.collect { (bannersState, loaded, seenDates) ->
+                if (_startupPromoResolvedForLaunch.value) return@collect
+                if (!loaded) return@collect
+                if (bannersState !is UiState.Success) return@collect
+                _startupPromoResolvedForLaunch.value = true
+                if (_subScreenStack.value.any { it is StoreDestination.AdminDashboard }) return@collect
+                val todayIso = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+                val candidate = bannersState.data
+                    .filter { it.active && it.kindEnum.isStartupPromo }
+                    .sortedBy { it.sortOrder }
+                    .firstOrNull { promo ->
+                        val id = promo.id.ifBlank { promo.titleRu }
+                        if (_sessionShownPromoIds.value.contains(id)) return@firstOrNull false
+                        when (promo.displayFrequencyEnum) {
+                            PromoDisplayFrequency.ALWAYS -> true
+                            PromoDisplayFrequency.ONCE_PER_SESSION -> true
+                            PromoDisplayFrequency.ONCE_PER_DAY -> seenDates[id] != todayIso
+                            PromoDisplayFrequency.ONCE_PER_USER -> !seenDates.containsKey(id)
+                        }
+                    }
+                _launchStartupPromo.value = candidate
+            }
+        }
     }
 
     override fun onCleared() {
@@ -716,6 +756,8 @@ class StoreViewModel(
         if (snap.dismissedReviewOrdersUid == currentUserId) {
             _dismissedReviewOrderIds.value = snap.dismissedReviewOrderIds
         }
+        _seenStartupPromoDates.value = snap.seenStartupPromoDates
+        _seenPromosLoaded.value = true
         if (!deletionRestoreHandled &&
             snap.deletionScheduledUid == currentUserId &&
             snap.deletionScheduledAtMs != null
@@ -759,6 +801,10 @@ class StoreViewModel(
     }
 
     fun openDestination(destination: StoreDestination) {
+        if (destination is StoreDestination.AdminDashboard) {
+            _startupPromoResolvedForLaunch.value = true
+            _launchStartupPromo.value = null
+        }
         _subScreenStack.update { stack ->
             if (stack.lastOrNull() == destination) stack else stack + destination
         }
@@ -1214,6 +1260,63 @@ class StoreViewModel(
         }
     }
 
+    fun uploadAvatarToCloud(
+        context: android.content.Context,
+        sourceUri: android.net.Uri,
+        localPreviewPath: String?,
+        onComplete: (Result<String>) -> Unit
+    ) {
+        viewModelScope.launch {
+            if (!localPreviewPath.isNullOrBlank()) {
+                _localAvatarPath.value = localPreviewPath
+                prefsStore?.saveLocalProfileMeta(
+                    uid = currentUserId,
+                    avatarPath = localPreviewPath,
+                    birthDate = _localBirthDate.value,
+                    genderCode = _localGenderCode.value
+                )
+            }
+            val tokenRefresher: suspend () -> String? = {
+                runCatching {
+                    Firebase.auth.currentUser?.getIdToken(true)?.await()?.token
+                }.getOrNull()
+            }
+            val idToken = runCatching {
+                Firebase.auth.currentUser?.getIdToken(false)?.await()?.token
+            }.getOrNull()
+            val uploadRes = com.example.util.ImageStorageHelper.uploadAvatarToCloud(
+                context = context,
+                sourceUri = sourceUri,
+                backendBaseUrl = com.example.BuildConfig.GREENLEAF_BACKEND_BASE_URL,
+                idToken = idToken,
+                tokenRefresher = tokenRefresher
+            )
+            uploadRes
+                .onSuccess { cloudUrl ->
+                    repository.updateUserAvatarUrl(cloudUrl)
+                    onComplete(Result.success(cloudUrl))
+                }
+                .onFailure { err ->
+                    _snackbarMessage.value = err.localizedMessage ?: "Avatar upload failed"
+                    onComplete(Result.failure(err))
+                }
+        }
+    }
+
+    fun removeAvatar(onComplete: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            _localAvatarPath.value = null
+            prefsStore?.saveLocalProfileMeta(
+                uid = currentUserId,
+                avatarPath = null,
+                birthDate = _localBirthDate.value,
+                genderCode = _localGenderCode.value
+            )
+            val res = repository.updateUserAvatarUrl(null)
+            onComplete(res.isSuccess)
+        }
+    }
+
     fun requestEmailUpdate(newEmail: String, onComplete: (Result<Unit>) -> Unit) {
         val user = Firebase.auth.currentUser
         if (user == null) {
@@ -1330,6 +1433,27 @@ class StoreViewModel(
         }
     }
 
+    fun markStartupPromoSeen(promo: HomeBannerItem) {
+        val id = promo.id.ifBlank { promo.titleRu }
+        if (id.isNotBlank()) {
+            _sessionShownPromoIds.value = _sessionShownPromoIds.value + id
+            if (promo.displayFrequencyEnum == PromoDisplayFrequency.ONCE_PER_DAY ||
+                promo.displayFrequencyEnum == PromoDisplayFrequency.ONCE_PER_USER
+            ) {
+                val todayIso = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+                val updated = _seenStartupPromoDates.value + (id to todayIso)
+                _seenStartupPromoDates.value = updated
+                if (prefsStore != null) {
+                    viewModelScope.launch {
+                        prefsStore.saveSeenStartupPromoDates(updated)
+                    }
+                }
+            }
+        }
+        _startupPromoResolvedForLaunch.value = true
+        _launchStartupPromo.value = null
+    }
+
     // --- Admin Actions ---
 
     fun adminSeedCatalog() {
@@ -1377,10 +1501,25 @@ class StoreViewModel(
     }
 
     fun adminSaveHomeBanner(banner: HomeBannerItem, isNew: Boolean, onDone: (Boolean) -> Unit) {
+        // Never pop up a newly saved/edited startup promo immediately on leaving Admin
+        _startupPromoResolvedForLaunch.value = true
+        _launchStartupPromo.value = null
         viewModelScope.launch {
             val res = repository.adminUpsertHomeBanner(banner, isNew)
             if (res.isFailure) {
-                _snackbarMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Error saving banner"
+                val err = res.exceptionOrNull()
+                val raw = err?.localizedMessage.orEmpty()
+                _snackbarMessage.value = if (raw.contains("PERMISSION_DENIED", ignoreCase = true) ||
+                    raw.contains("Missing or insufficient permissions", ignoreCase = true)
+                ) {
+                    if (language.value == AppLanguage.UZ) {
+                        "Ruxsat rad etildi (PERMISSION_DENIED). Firebase Console da yangilangan firestore.rules ni nashr qiling."
+                    } else {
+                        "Нет прав в Firestore (PERMISSION_DENIED). Опубликуйте обновлённый файл firestore.rules в Firebase Console."
+                    }
+                } else {
+                    raw.ifBlank { "Error saving banner" }
+                }
             }
             onDone(res.isSuccess)
         }

@@ -407,11 +407,14 @@ fun MainSubScreenHost(
                 userEmail.ifBlank { Firebase.auth.currentUser?.email.orEmpty() }
             },
             currentAvatarPath = localAvatarPath,
+            currentAvatarUrl = effectiveProfile?.avatarUrl,
             currentBirthDate = localBirthDate,
             currentGenderCode = localGenderCode,
             isSuperAdmin = isSuperAdmin,
             onBack = viewModel::popDestination,
             onSaveProfileDetails = viewModel::saveProfileDetails,
+            onUploadAvatar = viewModel::uploadAvatarToCloud,
+            onRemoveAvatar = viewModel::removeAvatar,
             onRequestEmailUpdate = viewModel::requestEmailUpdate,
             onSignOut = onSignOut,
             onScheduleDeleteProfile = {

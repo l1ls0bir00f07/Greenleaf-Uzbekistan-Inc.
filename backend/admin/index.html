@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>TAVEN — Admin Panel</title>
-  <link rel="stylesheet" href="/admin/styles.css?v=3" />
+  <link rel="stylesheet" href="/admin/styles.css?v=6" />
 </head>
 <body>
   <div id="auth-view" class="auth-shell">
@@ -96,6 +96,10 @@
           <span class="nav-dot"></span>
           <span data-i18n="tabHome">Главная</span>
         </button>
+        <button type="button" class="nav-item" data-tab="promos">
+          <span class="nav-dot"></span>
+          <span data-i18n="tabPromos">Реклама при входе</span>
+        </button>
       </nav>
 
       <div class="sidebar-footer">
@@ -128,6 +132,7 @@
       <section id="tab-customers" class="tab-panel"></section>
       <section id="tab-taxonomy" class="tab-panel"></section>
       <section id="tab-home" class="tab-panel"></section>
+      <section id="tab-promos" class="tab-panel"></section>
     </main>
   </div>
 
@@ -135,6 +140,6 @@
     <div id="modal-card" class="modal-card"></div>
   </div>
 
-  <script src="/admin/app.js?v=3"></script>
+  <script src="/admin/app.js?v=6"></script>
 </body>
 </html>

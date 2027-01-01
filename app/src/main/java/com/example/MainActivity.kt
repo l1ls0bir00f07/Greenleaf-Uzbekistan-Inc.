@@ -433,6 +433,7 @@ private fun MainStoreApp(
     val allReviews by viewModel.allReviews.collectAsStateWithLifecycle()
     val myReviews by viewModel.myReviews.collectAsStateWithLifecycle()
     val pendingReviewOrder by viewModel.pendingReviewOrder.collectAsStateWithLifecycle()
+    val pendingStartupPromo by viewModel.pendingStartupPromo.collectAsStateWithLifecycle()
     val ratingStatsByProduct by viewModel.ratingStatsByProduct.collectAsStateWithLifecycle()
     val adminOrders by viewModel.adminAllOrders.collectAsStateWithLifecycle()
     val adminCustomers by viewModel.adminAllCustomers.collectAsStateWithLifecycle()
@@ -718,12 +719,73 @@ private fun MainStoreApp(
                     )
                 }
 
+                val activeStartupPromo = pendingStartupPromo
+                if (activeStartupPromo != null && !needsPermissionOnboarding && activeSubScreen == null) {
+                    val onPromoAction: (com.example.data.HomeBannerItem) -> Unit = { promo ->
+                        viewModel.markStartupPromoSeen(promo)
+                        when (promo.targetTypeEnum) {
+                            com.example.data.HomeBannerTargetType.CATEGORY -> {
+                                viewModel.selectCategoryFilter(promo.targetValue.ifBlank { null })
+                                viewModel.selectTab(1)
+                            }
+                            com.example.data.HomeBannerTargetType.BRAND -> {
+                                viewModel.selectBrandFilter(promo.targetValue.ifBlank { null })
+                                viewModel.selectTab(1)
+                            }
+                            com.example.data.HomeBannerTargetType.PRODUCT -> {
+                                val target = products.firstOrNull { it.id == promo.targetValue }
+                                if (target != null) {
+                                    viewModel.openDestination(StoreDestination.ProductDetail(target))
+                                } else {
+                                    viewModel.selectTab(1)
+                                }
+                            }
+                            com.example.data.HomeBannerTargetType.URL -> {
+                                val url = promo.targetValue.trim()
+                                if (url.startsWith("https://", ignoreCase = true)) {
+                                    runCatching {
+                                        context.startActivity(
+                                            android.content.Intent(
+                                                android.content.Intent.ACTION_VIEW,
+                                                android.net.Uri.parse(url)
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                            com.example.data.HomeBannerTargetType.CATALOG -> {
+                                viewModel.selectCategoryFilter(null)
+                                viewModel.selectTab(1)
+                            }
+                            com.example.data.HomeBannerTargetType.NONE -> Unit
+                        }
+                    }
+                    if (activeStartupPromo.kindEnum == HomeBannerKind.STARTUP_STORY) {
+                        com.example.ui.components.StartupPromoStoryOverlay(
+                            banner = activeStartupPromo,
+                            lang = lang,
+                            strings = strings,
+                            onDismiss = { viewModel.markStartupPromoSeen(activeStartupPromo) },
+                            onAction = onPromoAction
+                        )
+                    } else {
+                        com.example.ui.components.StartupPromoBottomSheet(
+                            banner = activeStartupPromo,
+                            lang = lang,
+                            strings = strings,
+                            onDismiss = { viewModel.markStartupPromoSeen(activeStartupPromo) },
+                            onAction = onPromoAction
+                        )
+                    }
+                }
+
                 // Gentle marketplace prompt to review a newly delivered order
                 var reviewComposerTarget by remember {
                     mutableStateOf<Triple<String, com.example.data.ProductItem, Int>?>(null)
                 }
                 val activePromptOrder = pendingReviewOrder
                 if (activePromptOrder != null &&
+                    activeStartupPromo == null &&
                     !needsPermissionOnboarding &&
                     activeSubScreen == null &&
                     reviewComposerTarget == null

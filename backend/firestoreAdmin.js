@@ -12,8 +12,14 @@ const ALLOWED_ORDER_STATUSES = new Set([
   'cancelled',
 ]);
 const ALLOWED_FEATURED_TAGS = new Set(['none', 'bestseller', 'new', 'special', 'recommended']);
-const ALLOWED_BANNER_KINDS = new Set(['hero', 'announcement']);
-const ALLOWED_BANNER_TARGETS = new Set(['catalog', 'category', 'brand', 'product']);
+const ALLOWED_BANNER_KINDS = new Set(['hero', 'announcement', 'startup_story', 'startup_sheet']);
+const ALLOWED_BANNER_TARGETS = new Set(['catalog', 'category', 'brand', 'product', 'url', 'none']);
+const ALLOWED_PROMO_FREQUENCIES = new Set(['once_per_session', 'once_per_day', 'once_per_user', 'always']);
+
+function sanitizeHexColor(raw) {
+  const s = String(raw || '').trim();
+  return /^#[0-9A-Fa-f]{6}$/.test(s) ? s.toUpperCase() : '';
+}
 
 export function sanitizeDocId(raw, fallbackPrefix = 'doc') {
   const cleaned = String(raw || '')
@@ -658,6 +664,15 @@ export function createFirestoreAdminClient(options = {}) {
       ? String(input.targetType)
       : 'catalog';
     const safeImageUrl = sanitizePublicImageUrl(input.imageUrl || '');
+    const displayFrequency = ALLOWED_PROMO_FREQUENCIES.has(String(input.displayFrequency || 'once_per_session'))
+      ? String(input.displayFrequency)
+      : 'once_per_session';
+    const rawTargetVal = String(input.targetValue || '').trim().slice(0, 300);
+    const safeTargetValue = targetType === 'url'
+      ? (rawTargetVal.startsWith('https://') ? rawTargetVal : '')
+      : targetType === 'catalog' || targetType === 'none'
+        ? ''
+        : rawTargetVal;
     const now = new Date(nowFn());
     const payload = {
       kind,
@@ -670,9 +685,19 @@ export function createFirestoreAdminClient(options = {}) {
       imageKey: String(input.imageKey || 'img_hero_botanical').trim().slice(0, 120) || 'img_hero_botanical',
       imageUrl: safeImageUrl || null,
       targetType,
-      targetValue: String(input.targetValue || '').trim().slice(0, 128),
+      targetValue: safeTargetValue,
       sortOrder: Math.min(1000, Math.max(0, Math.round(Number(input.sortOrder) || 0))),
       active: input.active !== false,
+      bgColorHex: sanitizeHexColor(input.bgColorHex),
+      textColorHex: sanitizeHexColor(input.textColorHex),
+      buttonColorHex: sanitizeHexColor(input.buttonColorHex),
+      buttonTextColorHex: sanitizeHexColor(input.buttonTextColorHex),
+      badgeText: String(input.badgeText || '').trim().slice(0, 60),
+      priceLabel: String(input.priceLabel || '').trim().slice(0, 40),
+      oldPriceLabel: String(input.oldPriceLabel || '').trim().slice(0, 40),
+      durationSec: Math.min(30, Math.max(2, Math.round(Number(input.durationSec) || 5))),
+      showDecorations: input.showDecorations !== false,
+      displayFrequency,
       updatedAt: now,
     };
     if (isNew) payload.createdAt = now;
@@ -763,9 +788,21 @@ export function createFirestoreAdminClient(options = {}) {
     return { ok: true, userId: safeUid, role: makeAdmin ? 'admin' : 'customer' };
   }
 
+  async function isAdminUser(uid) {
+    const safeUid = sanitizeDocId(uid, 'user');
+    const [adminDoc, userDoc] = await Promise.all([
+      firestoreRequest('GET', `/admins/${encodeURIComponent(safeUid)}`).catch(() => null),
+      firestoreRequest('GET', `/users/${encodeURIComponent(safeUid)}`).catch(() => null),
+    ]);
+    if (adminDoc) return true;
+    const role = String(fromFirestoreDoc(userDoc)?.role || '').toLowerCase();
+    return role === 'admin' || role === 'super_admin';
+  }
+
   return {
     isConfigured,
     getConfigDiagnostics,
+    isAdminUser,
     getPublicCatalog,
     getDashboardSnapshot,
     upsertProduct,

@@ -208,29 +208,13 @@ fun ProfileScreen(
                         .padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(56.dp)
-                            .clip(CircleShape)
-                            .background(TavenForestGreen),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        val existingAvatar = avatarPath?.let { File(it) }?.takeIf { it.exists() }
-                        if (existingAvatar != null) {
-                            AsyncImage(
-                                model = existingAvatar,
-                                contentDescription = displayName,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
-                            Text(
-                                text = initials,
-                                style = MaterialTheme.typography.titleLarge,
-                                color = TavenWhite
-                            )
-                        }
-                    }
+                    com.example.ui.components.UserAvatar(
+                        displayName = displayName,
+                        avatarUrl = userProfile?.avatarUrl,
+                        localAvatarPath = avatarPath,
+                        size = 56.dp,
+                        containerColor = TavenForestGreen
+                    )
                     Spacer(modifier = Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(

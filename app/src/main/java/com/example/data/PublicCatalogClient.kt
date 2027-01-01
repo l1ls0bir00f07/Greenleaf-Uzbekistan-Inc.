@@ -153,7 +153,17 @@ object PublicCatalogClient {
                         targetType = o.optString("targetType", "catalog"),
                         targetValue = o.optString("targetValue"),
                         sortOrder = o.optLong("sortOrder", 0L),
-                        active = o.optBoolean("active", true)
+                        active = o.optBoolean("active", true),
+                        bgColorHex = o.optString("bgColorHex"),
+                        textColorHex = o.optString("textColorHex"),
+                        buttonColorHex = o.optString("buttonColorHex"),
+                        buttonTextColorHex = o.optString("buttonTextColorHex"),
+                        badgeText = o.optString("badgeText"),
+                        priceLabel = o.optString("priceLabel"),
+                        oldPriceLabel = o.optString("oldPriceLabel"),
+                        durationSec = o.optLong("durationSec", 5L).coerceIn(2L, 30L),
+                        showDecorations = o.optBoolean("showDecorations", true),
+                        displayFrequency = o.optString("displayFrequency", PromoDisplayFrequency.ONCE_PER_SESSION.code)
                     )
                 )
             }

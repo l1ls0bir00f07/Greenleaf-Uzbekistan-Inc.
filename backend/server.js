@@ -593,6 +593,34 @@ export function createServer(options = {}) {
         return sendJson(req, res, 200, { token: result.token, email: result.email }, config.allowedOrigins);
       }
 
+      // Authenticated User Avatar Upload (any signed-in Firebase user)
+      if (req.method === 'POST' && reqUrl.pathname === '/api/v1/me/avatar') {
+        const fbCaller = await verifyFirebaseBearerToken(
+          req.headers.authorization,
+          config.firebaseProjectId,
+          fetchImpl
+        );
+        if (!fbCaller) {
+          return sendJson(req, res, 401, { error: 'Authentication required' }, config.allowedOrigins);
+        }
+        if (!checkRateLimit(fbCaller.uid, options.now ? options.now() : Date.now(), rateBuckets)) {
+          return sendJson(req, res, 429, { error: 'Too many requests' }, config.allowedOrigins);
+        }
+        let imgBuffer;
+        try {
+          imgBuffer = await readBoundedBinaryBody(req, MAX_UPLOAD_BYTES);
+        } catch (err) {
+          const status = err?.message === 'PAYLOAD_TOO_LARGE' ? 413 : 400;
+          return sendJson(req, res, status, { error: 'Image exceeds 5 MB limit' }, config.allowedOrigins);
+        }
+        const saved = saveUploadedImage(config.uploadsDir, imgBuffer);
+        if (!saved.ok) {
+          return sendJson(req, res, saved.status, { error: saved.error }, config.allowedOrigins);
+        }
+        const avatarUrl = buildPublicUploadUrl(req, saved.filename, config.publicBaseUrl);
+        return sendJson(req, res, 201, { avatarUrl, imageUrl: avatarUrl, relativeUrl: saved.relativeUrl, mime: saved.mime }, config.allowedOrigins);
+      }
+
       // Admin Cloud Image Upload (accepts Web Admin session token OR verified Firebase admin token)
       if (req.method === 'POST' && reqUrl.pathname === '/api/v1/admin/upload-image') {
         let authorized = Boolean(adminAuth.verifySessionToken(req.headers.authorization));
@@ -605,10 +633,14 @@ export function createServer(options = {}) {
           if (fbCaller && fbCaller.emailVerified && config.adminLoginEmail && fbCaller.email === config.adminLoginEmail) {
             authorized = true;
           } else if (fbCaller && firestoreAdmin.isConfigured()) {
-            const snap = await firestoreAdmin.getDashboardSnapshot().catch(() => null);
-            const matched = snap?.customers?.find((c) => c.id === fbCaller.uid);
-            if (matched && (matched.isAdminRegistry || matched.role === 'admin' || matched.role === 'super_admin')) {
-              authorized = true;
+            if (typeof firestoreAdmin.isAdminUser === 'function') {
+              authorized = await firestoreAdmin.isAdminUser(fbCaller.uid).catch(() => false);
+            } else {
+              const snap = await firestoreAdmin.getDashboardSnapshot().catch(() => null);
+              const matched = snap?.customers?.find((c) => c.id === fbCaller.uid);
+              if (matched && (matched.isAdminRegistry || matched.role === 'admin' || matched.role === 'super_admin')) {
+                authorized = true;
+              }
             }
           }
         }
