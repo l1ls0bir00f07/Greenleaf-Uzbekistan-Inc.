@@ -602,41 +602,55 @@
     return wrap;
   }
 
-  const AVATAR_COLORS = ['#4244E6', '#16A34A', '#0E7490', '#7C3AED', '#BE185D', '#B45309'];
+  function buildDefaultAvatarSvg() {
+    const svgNs = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNs, 'svg');
+    svg.setAttribute('viewBox', '0 0 100 100');
+    svg.setAttribute('width', '100%');
+    svg.setAttribute('height', '100%');
+    svg.setAttribute('aria-hidden', 'true');
 
-  function computeInitials(name) {
-    const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
-    const letters = parts.slice(0, 2).map((p) => (p[0] || '').toUpperCase()).join('');
-    return letters || 'TV';
-  }
+    const bg = document.createElementNS(svgNs, 'circle');
+    bg.setAttribute('cx', '50');
+    bg.setAttribute('cy', '50');
+    bg.setAttribute('r', '50');
+    bg.setAttribute('fill', '#5A5A5A');
 
-  function pickAvatarColor(seed) {
-    const s = String(seed || '');
-    let hash = 0;
-    for (let i = 0; i < s.length; i += 1) {
-      hash = ((hash << 5) - hash + s.charCodeAt(i)) | 0;
-    }
-    return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
+    const head = document.createElementNS(svgNs, 'circle');
+    head.setAttribute('cx', '50');
+    head.setAttribute('cy', '37');
+    head.setAttribute('r', '19');
+    head.setAttribute('fill', '#CFCFCF');
+
+    const shoulders = document.createElementNS(svgNs, 'circle');
+    shoulders.setAttribute('cx', '50');
+    shoulders.setAttribute('cy', '96');
+    shoulders.setAttribute('r', '36');
+    shoulders.setAttribute('fill', '#CFCFCF');
+
+    svg.appendChild(bg);
+    svg.appendChild(head);
+    svg.appendChild(shoulders);
+    return svg;
   }
 
   function buildAvatar(user, sizePx = 44) {
-    const label = (user && (user.fullName || user.customerName || user.email || user.id)) || 'TV';
+    const label = (user && (user.fullName || user.customerName || user.email || user.id)) || 'User';
     const url = safeImageUrl(user && user.avatarUrl);
-    const fontSize = Math.max(11, Math.round(sizePx * 0.36));
     const wrap = el('div', {
       className: 'avatar-circle',
-      style: `width:${sizePx}px;height:${sizePx}px;font-size:${fontSize}px;background:${pickAvatarColor(label)}`,
+      style: `width:${sizePx}px;height:${sizePx}px;background:#5A5A5A`,
       title: label,
     });
     if (url) {
       const img = el('img', { src: url, alt: label });
       img.addEventListener('error', () => {
         clearNode(wrap);
-        wrap.textContent = computeInitials(label);
+        wrap.appendChild(buildDefaultAvatarSvg());
       });
       wrap.appendChild(img);
     } else {
-      wrap.textContent = computeInitials(label);
+      wrap.appendChild(buildDefaultAvatarSvg());
     }
     return wrap;
   }

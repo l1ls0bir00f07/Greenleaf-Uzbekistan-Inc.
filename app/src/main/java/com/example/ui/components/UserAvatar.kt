@@ -1,14 +1,13 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,28 +16,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.example.ui.theme.TavenForestGreen
-import com.example.ui.theme.TavenIndigo
-import com.example.ui.theme.TavenWhite
 import java.io.File
-import kotlin.math.abs
 
-private val AvatarPalette = listOf(
-    TavenIndigo,
-    TavenForestGreen,
-    Color(0xFF0E7490),
-    Color(0xFF7C3AED),
-    Color(0xFFBE185D),
-    Color(0xFFB45309)
-)
+private val DefaultAvatarBg = Color(0xFF5A5A5A)
+private val DefaultAvatarSilhouette = Color(0xFFCFCFCF)
 
 fun computeAvatarInitials(displayName: String, fallback: String = "TV"): String {
     val parts = displayName.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
@@ -46,15 +35,10 @@ fun computeAvatarInitials(displayName: String, fallback: String = "TV"): String 
     return letters.ifBlank { fallback }
 }
 
-private fun pickAvatarColor(seed: String): Color {
-    if (seed.isBlank()) return TavenIndigo
-    return AvatarPalette[abs(seed.hashCode()) % AvatarPalette.size]
-}
-
 /**
  * Reusable circular user avatar that prefers a device-local preview file when provided,
  * then falls back to the cloud-synced HTTPS avatarUrl (Google photo or uploaded photo),
- * and cleanly displays deterministic colored initials when unavailable or on error.
+ * and renders a clean default person silhouette when no avatar is set or loading fails.
  */
 @Composable
 fun UserAvatar(
@@ -62,7 +46,7 @@ fun UserAvatar(
     avatarUrl: String? = null,
     localAvatarPath: String? = null,
     size: Dp = 44.dp,
-    fontSize: TextUnit = (size.value * 0.36f).coerceIn(11f, 28f).sp,
+    @Suppress("UNUSED_PARAMETER") fontSize: TextUnit = (size.value * 0.36f).coerceIn(11f, 28f).sp,
     containerColor: Color? = null,
     border: BorderStroke? = null,
     modifier: Modifier = Modifier
@@ -78,8 +62,8 @@ fun UserAvatar(
     val model: Any? = localFile ?: cleanCloudUrl
     var imageFailed by remember(model) { mutableStateOf(false) }
 
-    val initials = remember(displayName) { computeAvatarInitials(displayName) }
-    val bg = containerColor ?: remember(displayName) { pickAvatarColor(displayName) }
+    val showPhoto = model != null && !imageFailed
+    val bg = if (showPhoto && containerColor != null) containerColor else DefaultAvatarBg
 
     Surface(
         shape = CircleShape,
@@ -94,7 +78,7 @@ fun UserAvatar(
                 .background(bg),
             contentAlignment = Alignment.Center
         ) {
-            if (model != null && !imageFailed) {
+            if (showPhoto) {
                 AsyncImage(
                     model = model,
                     contentDescription = displayName.ifBlank { "Avatar" },
@@ -103,16 +87,30 @@ fun UserAvatar(
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                Text(
-                    text = initials,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = fontSize,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = TavenWhite,
-                    maxLines = 1
-                )
+                DefaultPersonSilhouette(modifier = Modifier.fillMaxSize())
             }
         }
+    }
+}
+
+@Composable
+private fun DefaultPersonSilhouette(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier.clip(CircleShape)) {
+        val w = this.size.width
+        val h = this.size.height
+        // Background circle
+        drawCircle(color = DefaultAvatarBg)
+        // Head circle
+        drawCircle(
+            color = DefaultAvatarSilhouette,
+            radius = w * 0.19f,
+            center = Offset(w * 0.5f, h * 0.37f)
+        )
+        // Shoulders dome clipped by CircleShape
+        drawCircle(
+            color = DefaultAvatarSilhouette,
+            radius = w * 0.36f,
+            center = Offset(w * 0.5f, h * 0.96f)
+        )
     }
 }
