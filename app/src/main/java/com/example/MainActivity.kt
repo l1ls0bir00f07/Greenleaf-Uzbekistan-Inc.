@@ -80,6 +80,7 @@ import com.example.ui.screens.PhoneVerificationScreen
 import com.example.ui.screens.PostLoginPermissionOnboardingFlow
 import com.example.ui.theme.GreenleafTheme
 import com.example.util.NotificationHelper
+import com.example.util.configureAppCheck
 import com.example.util.isValidUzPhone
 import com.example.viewmodel.StoreDestination
 import com.example.viewmodel.StoreViewModel
@@ -92,6 +93,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        configureAppCheck(this, intent)
         enableEdgeToEdge()
         requestHighRefreshRate()
         NotificationHelper.ensureChannel(this)

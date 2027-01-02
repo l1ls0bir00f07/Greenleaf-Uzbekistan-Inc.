@@ -31,3 +31,4 @@ backend/node_modules/
 debug.keystore
 .android-preview/
 *-debug.log
+apk/*.apk
