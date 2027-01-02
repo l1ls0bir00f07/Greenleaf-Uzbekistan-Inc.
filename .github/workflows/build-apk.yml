@@ -40,6 +40,24 @@ jobs:
               -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
 
+      - name: Verify or restore google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ ! -f app/google-services.json ]; then
+            if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+              printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+              echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON secret."
+            else
+              echo "::error::Missing app/google-services.json. Add it as a GitHub Actions secret named GOOGLE_SERVICES_JSON (Settings -> Secrets and variables -> Actions) and re-run Build APK."
+              exit 1
+            fi
+          fi
+          if ! grep -q '"com.aistudio.greenleaf.uzbklm"' app/google-services.json; then
+            echo "::error::app/google-services.json does not contain package com.aistudio.greenleaf.uzbklm"
+            exit 1
+          fi
+
       - name: Prepare .env for Secrets Gradle Plugin
         env:
           YANDEX_MAPKIT_API_KEY: ${{ secrets.YANDEX_MAPKIT_API_KEY }}
